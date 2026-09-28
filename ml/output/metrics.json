@@ -1,0 +1,76 @@
+{
+  "metrics": {
+    "our_model": {
+      "log_loss": 0.24848903828927646,
+      "brier_score": 0.06958638967324823,
+      "roc_auc": 0.7906417627779856
+    },
+    "statsbomb_xg": {
+      "log_loss": 0.22265591958931558,
+      "brier_score": 0.06257824768360108,
+      "roc_auc": 0.8440445003912496
+    },
+    "naive_baseline": {
+      "log_loss": 0.29302372953112443,
+      "brier_score": 0.07851103125741109,
+      "roc_auc": 0.5
+    }
+  },
+  "n_train_shots": 4546,
+  "n_test_shots": 1060,
+  "n_train_matches": 184,
+  "n_test_matches": 46,
+  "naive_baseline_rate": 0.09150901891772988,
+  "calibration_curve": [
+    {
+      "mean_predicted": 0.016556869992913566,
+      "observed_rate": 0.009433962264150943,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.027913975869123628,
+      "observed_rate": 0.009345794392523364,
+      "count": 107
+    },
+    {
+      "mean_predicted": 0.035973419765680525,
+      "observed_rate": 0.01904761904761905,
+      "count": 105
+    },
+    {
+      "mean_predicted": 0.04618595654374618,
+      "observed_rate": 0.04716981132075472,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.058681363432061574,
+      "observed_rate": 0.018867924528301886,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.0707363108808193,
+      "observed_rate": 0.0660377358490566,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.08949986658948456,
+      "observed_rate": 0.09433962264150944,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.11147175745397486,
+      "observed_rate": 0.10377358490566038,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.14837452709426915,
+      "observed_rate": 0.1792452830188679,
+      "count": 106
+    },
+    {
+      "mean_predicted": 0.3126399288492747,
+      "observed_rate": 0.3113207547169811,
+      "count": 106
+    }
+  ]
+}

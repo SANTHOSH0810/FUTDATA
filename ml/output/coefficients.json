@@ -1,0 +1,17 @@
+{
+  "feature_names": [
+    "distance",
+    "angle",
+    "is_header",
+    "shot_type_Corner",
+    "shot_type_Free Kick"
+  ],
+  "coefficients": [
+    -0.08811530843656476,
+    1.4165605875344336,
+    -1.079648633453168,
+    -0.007314759722708351,
+    0.14478310017650317
+  ],
+  "intercept": -1.416824300934492
+}

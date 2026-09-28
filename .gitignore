@@ -1,0 +1,22 @@
+*.iml
+.gradle
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+local.properties
+
+# ml/
+ml/data/
+ml/venv/
+ml/scripts/__pycache__/
+
