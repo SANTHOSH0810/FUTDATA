@@ -20,3 +20,14 @@ val BackgroundLight = Color(0xFFF6FAF6)
 val SurfaceLight = Color(0xFFFFFFFF)
 val BackgroundDark = Color(0xFF10140F)
 val SurfaceDark = Color(0xFF182018)
+
+// "Pitch at night" theme
+val LimeAccent = Color(0xFFC6FF00)
+val OnLimeAccent = Color(0xFF1B2400)
+
+val PitchNightGradientTop = Color(0xFF0B1F12)
+val PitchNightGradientBottom = Color(0xFF040A06)
+
+val PitchNightSurface = Color(0xFF13261A)
+val PitchNightSurfaceVariant = Color(0xFF1C3524)
+val PitchNightOnSurfaceVariant = Color(0xFFAFC6B6)

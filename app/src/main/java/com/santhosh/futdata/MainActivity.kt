@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -33,6 +35,8 @@ import com.santhosh.futdata.ui.matches.MatchListScreen
 import com.santhosh.futdata.ui.players.PlayerDetailScreen
 import com.santhosh.futdata.ui.players.PlayerListScreen
 import com.santhosh.futdata.ui.theme.FUTDATATheme
+import com.santhosh.futdata.ui.theme.LimeAccent
+import com.santhosh.futdata.ui.theme.PitchNightBackground
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
 
 private sealed class BottomNavItem(val route: String, val label: String, val icon: ImageVector) {
@@ -67,21 +71,28 @@ private fun FutDataApp() {
     val showBottomBar = bottomNavItems.any { it.route == currentRoute }
 
     Scaffold(
+        containerColor = Color.Transparent,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(containerColor = Color.Transparent) {
                     bottomNavItems.forEach { item ->
                         NavigationBarItem(
                             selected = currentRoute == item.route,
                             onClick = { navigateToTab(navController, item.route) },
                             icon = { Icon(item.icon, contentDescription = item.label) },
-                            label = { Text(item.label) }
+                            label = { Text(item.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = LimeAccent,
+                                selectedTextColor = LimeAccent,
+                                indicatorColor = Color.Transparent
+                            )
                         )
                     }
                 }
             }
         }
     ) { innerPadding ->
+        PitchNightBackground {
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Home.route,
@@ -122,6 +133,7 @@ private fun FutDataApp() {
                 val playerId = entry.arguments?.getLong("playerId") ?: 0L
                 PlayerDetailScreen(viewModel = viewModel, playerId = playerId, onBack = { navController.popBackStack() })
             }
+        }
         }
     }
 }

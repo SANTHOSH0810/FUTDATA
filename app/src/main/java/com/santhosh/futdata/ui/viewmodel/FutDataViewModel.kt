@@ -130,7 +130,7 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
                     team = squadRows.first().team,
                     shots = playerShots.size,
                     goals = playerShots.count { it.isGoal },
-                    totalXg = playerShots.sumOf { (it.statsbombXg ?: 0f).toDouble() }
+                    totalXg = playerShots.sumOf { (it.myXg ?: 0f).toDouble() }
                 )
             }
             .sortedByDescending { it.shots }
