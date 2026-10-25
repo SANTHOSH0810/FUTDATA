@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import com.santhosh.futdata.ui.matches.MatchDetailScreen
 import com.santhosh.futdata.ui.matches.MatchListScreen
 import com.santhosh.futdata.ui.players.PlayerDetailScreen
 import com.santhosh.futdata.ui.players.PlayerListScreen
+import com.santhosh.futdata.ui.tryit.ModelScreen
 import com.santhosh.futdata.ui.theme.FUTDATATheme
 import com.santhosh.futdata.ui.theme.LimeAccent
 import com.santhosh.futdata.ui.theme.PitchNightBackground
@@ -44,6 +46,7 @@ private sealed class BottomNavItem(val route: String, val label: String, val ico
     data object Home : BottomNavItem("home", "Home", Icons.Filled.Home)
     data object Matches : BottomNavItem("matches", "Matches", Icons.AutoMirrored.Filled.List)
     data object Players : BottomNavItem("players", "Players", Icons.Filled.Person)
+    data object Model : BottomNavItem("model", "Model", Icons.Filled.Calculate)
 }
 
 private const val ROUTE_MATCH_DETAIL = "match_detail/{matchId}"
@@ -65,7 +68,7 @@ class MainActivity : ComponentActivity() {
 private fun FutDataApp() {
     val navController = rememberNavController()
     val viewModel: FutDataViewModel = viewModel()
-    val bottomNavItems = listOf(BottomNavItem.Home, BottomNavItem.Matches, BottomNavItem.Players)
+    val bottomNavItems = listOf(BottomNavItem.Home, BottomNavItem.Matches, BottomNavItem.Players, BottomNavItem.Model)
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -134,6 +137,9 @@ private fun FutDataApp() {
             ) { entry ->
                 val playerId = entry.arguments?.getLong("playerId") ?: 0L
                 PlayerDetailScreen(viewModel = viewModel, playerId = playerId, onBack = { navController.popBackStack() })
+            }
+            composable(BottomNavItem.Model.route) {
+                ModelScreen()
             }
         }
     }

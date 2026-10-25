@@ -33,8 +33,7 @@ class XgModel private constructor(
     fun predict(x: Double, y: Double, bodyPart: String, shotType: String): Double {
         if (shotType == PENALTY_SHOT_TYPE) return PENALTY_XG
 
-        val distance = hypot(GOAL_CENTER.first - x, GOAL_CENTER.second - y)
-        val angle = angleToGoal(x, y)
+        val (distance, angle) = distanceAndAngle(x, y)
         val isHeader = if (bodyPart == HEADER_BODY_PART) 1.0 else 0.0
 
         var z = intercept
@@ -52,6 +51,13 @@ class XgModel private constructor(
             z += coefficients[i] * value
         }
         return 1.0 / (1.0 + exp(-z))
+    }
+
+    /** Exposes the same distance/angle-to-goal geometry [predict] uses, for display purposes. */
+    fun distanceAndAngle(x: Double, y: Double): Pair<Double, Double> {
+        val distance = hypot(GOAL_CENTER.first - x, GOAL_CENTER.second - y)
+        val angle = angleToGoal(x, y)
+        return distance to angle
     }
 
     private fun angleToGoal(x: Double, y: Double): Double {
