@@ -2,6 +2,7 @@ package com.santhosh.futdata.ui.matches
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,7 +60,7 @@ import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
-import com.santhosh.futdata.ui.theme.MissGrey
+import com.santhosh.futdata.ui.theme.MissGreyLight
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -66,6 +68,7 @@ import kotlin.math.sqrt
 private val CardShape = RoundedCornerShape(16.dp)
 private const val PITCH_LENGTH = 120f
 private const val PITCH_WIDTH = 80f
+private const val MIN_SHOT_RADIUS_DP = 6f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -248,14 +251,14 @@ private fun MatchHeaderCard(match: MatchUiModel, homeXg: Double, awayXg: Double)
     }
 }
 
-private data class PlottedShot(val x: Float, val y: Float, val isGoal: Boolean, val xg: Float)
+private data class PlottedShot(val x: Float, val y: Float, val isGoal: Boolean, val xg: Float, val isHome: Boolean)
 
-private fun List<Shot>.toPlotted(flip: Boolean): List<PlottedShot> = map { shot ->
+private fun List<Shot>.toPlotted(flip: Boolean, isHome: Boolean): List<PlottedShot> = map { shot ->
     val xg = shot.myXg ?: 0f
     if (flip) {
-        PlottedShot(PITCH_LENGTH - shot.x, PITCH_WIDTH - shot.y, shot.isGoal, xg)
+        PlottedShot(PITCH_LENGTH - shot.x, PITCH_WIDTH - shot.y, shot.isGoal, xg, isHome)
     } else {
-        PlottedShot(shot.x, shot.y, shot.isGoal, xg)
+        PlottedShot(shot.x, shot.y, shot.isGoal, xg, isHome)
     }
 }
 
@@ -273,9 +276,10 @@ private fun ShotMapCard(match: MatchUiModel, homeShots: List<Shot>, awayShots: L
             if (homeShots.isEmpty() && awayShots.isEmpty()) {
                 EmptyPitch()
             } else {
-                val plotted = homeShots.toPlotted(flip = false) + awayShots.toPlotted(flip = true)
+                val plotted = homeShots.toPlotted(flip = false, isHome = true) +
+                    awayShots.toPlotted(flip = true, isHome = false)
                 val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                val missColor = MissGrey
+                val missColor = MissGreyLight
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -285,11 +289,19 @@ private fun ShotMapCard(match: MatchUiModel, homeShots: List<Shot>, awayShots: L
                     val sx = size.width / PITCH_LENGTH
                     val sy = size.height / PITCH_WIDTH
                     plotted.forEach { shot ->
-                        val radius = 3.dp.toPx() + 16.dp.toPx() * sqrt(shot.xg.coerceAtLeast(0f))
+                        val radius = MIN_SHOT_RADIUS_DP.dp.toPx() + 16.dp.toPx() * sqrt(shot.xg.coerceAtLeast(0f))
+                        val center = Offset(shot.x * sx, shot.y * sy)
+                        val outlineColor = if (shot.isHome) LimeAccent else GoalGold
                         drawCircle(
-                            color = if (shot.isGoal) LimeAccent else missColor.copy(alpha = 0.55f),
+                            color = (if (shot.isGoal) LimeAccent else missColor).copy(alpha = 0.8f),
                             radius = radius,
-                            center = Offset(shot.x * sx, shot.y * sy)
+                            center = center
+                        )
+                        drawCircle(
+                            color = outlineColor,
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = 1.5.dp.toPx())
                         )
                     }
                 }
@@ -298,6 +310,18 @@ private fun ShotMapCard(match: MatchUiModel, homeShots: List<Shot>, awayShots: L
                     LegendDot(color = LimeAccent, label = "Goal")
                     LegendDot(color = missColor, label = "Miss")
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendRing(color = LimeAccent, label = match.homeTeam)
+                    LegendRing(color = GoalGold, label = match.awayTeam)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Outline colour shows the team.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = FontStyle.Italic
+                )
             }
         }
     }
@@ -339,6 +363,15 @@ private fun EmptyPitch() {
 private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(10.dp).background(color = color, shape = CircleShape))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LegendRing(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(10.dp).border(width = 1.5.dp, color = color, shape = CircleShape))
         Spacer(modifier = Modifier.width(6.dp))
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

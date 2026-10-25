@@ -15,6 +15,7 @@ val OnPitchGreenContainerDark = Color(0xFFC8E6C9)
 // Accent colors used for shot/goal styling
 val GoalGold = Color(0xFFFFB300)
 val MissGrey = Color(0xFF9AA5A0)
+val MissGreyLight = Color(0xFFD7E0DB)
 
 val BackgroundLight = Color(0xFFF6FAF6)
 val SurfaceLight = Color(0xFFFFFFFF)

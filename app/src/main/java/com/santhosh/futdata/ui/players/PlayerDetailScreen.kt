@@ -46,9 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PlayerUiModel
+import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
-import com.santhosh.futdata.ui.theme.MissGrey
+import com.santhosh.futdata.ui.theme.MissGreyLight
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
 import kotlin.math.sqrt
 
@@ -56,6 +58,7 @@ private val CardShape = RoundedCornerShape(16.dp)
 private const val PITCH_LENGTH = 120f
 private const val PITCH_WIDTH = 80f
 private const val HALF_PITCH_START = 60f
+private const val MIN_SHOT_RADIUS_DP = 6f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +70,7 @@ fun PlayerDetailScreen(
 ) {
     val players by viewModel.players.collectAsState()
     val allShots by viewModel.shots.collectAsState()
+    val matches by viewModel.matches.collectAsState()
     val player = players.find { it.id == playerId }
 
     Scaffold(
@@ -106,7 +110,7 @@ fun PlayerDetailScreen(
             ) {
                 item { PlayerHeaderCard(player) }
                 item { PlayerStatRow(player, xgPerShot) }
-                item { PlayerShotMapCard(shots) }
+                item { PlayerShotMapCard(shots, matches) }
                 item { PlayerInsightCard(player) }
             }
         }
@@ -165,7 +169,7 @@ private fun BigStat(label: String, value: String) {
 }
 
 @Composable
-private fun PlayerShotMapCard(shots: List<Shot>) {
+private fun PlayerShotMapCard(shots: List<Shot>, matches: List<MatchUiModel>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
@@ -178,8 +182,9 @@ private fun PlayerShotMapCard(shots: List<Shot>) {
             if (shots.isEmpty()) {
                 EmptyHalfPitch()
             } else {
+                val homeTeamByMatch = matches.associate { it.id to it.homeTeam }
                 val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                val missColor = MissGrey
+                val missColor = MissGreyLight
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -190,11 +195,20 @@ private fun PlayerShotMapCard(shots: List<Shot>) {
                     val scale = size.width / PITCH_WIDTH
                     shots.forEach { shot ->
                         val xg = shot.myXg ?: 0f
-                        val radius = 3.dp.toPx() + 16.dp.toPx() * sqrt(xg.coerceAtLeast(0f))
+                        val radius = MIN_SHOT_RADIUS_DP.dp.toPx() + 16.dp.toPx() * sqrt(xg.coerceAtLeast(0f))
+                        val center = Offset(shot.y * scale, (PITCH_LENGTH - shot.x) * scale)
+                        val isHome = homeTeamByMatch[shot.matchId] == shot.team
+                        val outlineColor = if (isHome) LimeAccent else GoalGold
                         drawCircle(
-                            color = if (shot.isGoal) LimeAccent else missColor.copy(alpha = 0.55f),
+                            color = (if (shot.isGoal) LimeAccent else missColor).copy(alpha = 0.8f),
                             radius = radius,
-                            center = Offset(shot.y * scale, (PITCH_LENGTH - shot.x) * scale)
+                            center = center
+                        )
+                        drawCircle(
+                            color = outlineColor,
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = 1.5.dp.toPx())
                         )
                     }
                 }
@@ -205,7 +219,7 @@ private fun PlayerShotMapCard(shots: List<Shot>) {
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Bigger circle = better chance",
+                    text = "Bigger circle = better chance.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontStyle = FontStyle.Italic
