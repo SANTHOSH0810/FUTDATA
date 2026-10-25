@@ -25,4 +25,10 @@ interface ShotDao {
 
     @Query("SELECT * FROM shots")
     suspend fun getAllShotsOnce(): List<Shot>
+
+    @Query("DELETE FROM shots WHERE id = :id")
+    suspend fun deleteShotById(id: Long)
+
+    @Query("DELETE FROM shots WHERE matchId = :matchId")
+    suspend fun deleteShotsForMatch(matchId: Long)
 }

@@ -32,6 +32,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.santhosh.futdata.ui.home.HomeScreen
+import com.santhosh.futdata.ui.logmatch.LogMatchScreen
+import com.santhosh.futdata.ui.logmatch.LogMatchSetupScreen
 import com.santhosh.futdata.ui.matches.MatchDetailScreen
 import com.santhosh.futdata.ui.matches.MatchListScreen
 import com.santhosh.futdata.ui.players.PlayerDetailScreen
@@ -51,6 +53,8 @@ private sealed class BottomNavItem(val route: String, val label: String, val ico
 
 private const val ROUTE_MATCH_DETAIL = "match_detail/{matchId}"
 private const val ROUTE_PLAYER_DETAIL = "player_detail/{playerId}"
+private const val ROUTE_LOG_MATCH_SETUP = "log_match_setup"
+private const val ROUTE_LOG_MATCH = "log_match/{matchId}"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,7 +113,35 @@ private fun FutDataApp() {
                     onSeeAllMatches = { navigateToTab(navController, BottomNavItem.Matches.route) },
                     onSeeAllPlayers = { navigateToTab(navController, BottomNavItem.Players.route) },
                     onMatchClick = { matchId -> navController.navigate("match_detail/$matchId") },
-                    onPlayerClick = { playerId -> navController.navigate("player_detail/$playerId") }
+                    onPlayerClick = { playerId -> navController.navigate("player_detail/$playerId") },
+                    onLogMatch = { navController.navigate(ROUTE_LOG_MATCH_SETUP) }
+                )
+            }
+            composable(ROUTE_LOG_MATCH_SETUP) {
+                LogMatchSetupScreen(
+                    viewModel = viewModel,
+                    onMatchCreated = { matchId ->
+                        navController.navigate("log_match/$matchId") {
+                            popUpTo(ROUTE_LOG_MATCH_SETUP) { inclusive = true }
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                route = ROUTE_LOG_MATCH,
+                arguments = listOf(navArgument("matchId") { type = NavType.LongType })
+            ) { entry ->
+                val matchId = entry.arguments?.getLong("matchId") ?: 0L
+                LogMatchScreen(
+                    viewModel = viewModel,
+                    matchId = matchId,
+                    onFinish = {
+                        navController.navigate("match_detail/$matchId") {
+                            popUpTo(BottomNavItem.Home.route)
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable(BottomNavItem.Matches.route) {
@@ -123,7 +155,12 @@ private fun FutDataApp() {
                 arguments = listOf(navArgument("matchId") { type = NavType.LongType })
             ) { entry ->
                 val matchId = entry.arguments?.getLong("matchId") ?: 0L
-                MatchDetailScreen(viewModel = viewModel, matchId = matchId, onBack = { navController.popBackStack() })
+                MatchDetailScreen(
+                    viewModel = viewModel,
+                    matchId = matchId,
+                    onBack = { navController.popBackStack() },
+                    onAddShots = { id -> navController.navigate("log_match/$id") }
+                )
             }
             composable(BottomNavItem.Players.route) {
                 PlayerListScreen(

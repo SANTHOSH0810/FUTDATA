@@ -40,6 +40,73 @@ class FutDataRepository(context: Context) {
 
     fun allPlayers(): Flow<List<Player>> = playerDao.getAllPlayers()
 
+    /** Creates an empty match for manual shot logging. fileName is a fixed placeholder; there is no source file. */
+    suspend fun createManualMatch(homeTeam: String, awayTeam: String, dateMillis: Long): Long =
+        matchDao.insertMatch(
+            Match(
+                fileName = "Manual entry",
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                importedAt = dateMillis,
+                source = "manual"
+            )
+        )
+
+    /**
+     * Saves a manually logged shot. myXg is computed with the same [XgModel] used for imports;
+     * statsbombXg stays null since there is no StatsBomb data for this shot. If playerName is
+     * blank, the shot is stored under "Unknown" and no Player row is created, so it doesn't show
+     * up (merged with unrelated matches) in the Players tab.
+     */
+    suspend fun addManualShot(
+        matchId: Long,
+        playerName: String,
+        team: String,
+        minute: Int,
+        x: Float,
+        y: Float,
+        bodyPart: String,
+        shotType: String,
+        isGoal: Boolean
+    ) {
+        val resolvedName = playerName.trim().ifBlank { "Unknown" }
+        val myXg = xgModel.predict(x.toDouble(), y.toDouble(), bodyPart, shotType).toFloat()
+
+        shotDao.insertShot(
+            Shot(
+                matchId = matchId,
+                playerName = resolvedName,
+                team = team,
+                minute = minute,
+                x = x,
+                y = y,
+                bodyPart = bodyPart,
+                shotType = shotType,
+                isGoal = isGoal,
+                statsbombXg = null,
+                myXg = myXg
+            )
+        )
+
+        if (resolvedName != "Unknown") {
+            val existingNames = playerDao.getPlayerNamesForMatch(matchId).toSet()
+            if (resolvedName !in existingNames) {
+                playerDao.insertPlayer(Player(matchId = matchId, playerName = resolvedName, team = team, position = null))
+            }
+        }
+    }
+
+    suspend fun deleteShot(shotId: Long) {
+        shotDao.deleteShotById(shotId)
+    }
+
+    /** Removes a match along with its shots and players. Used for manually logged matches only. */
+    suspend fun deleteMatch(matchId: Long) {
+        shotDao.deleteShotsForMatch(matchId)
+        playerDao.deletePlayersForMatch(matchId)
+        matchDao.deleteMatchById(matchId)
+    }
+
     suspend fun importStatsBombFile(context: Context, uri: Uri): ImportResult {
         val fileName = resolveFileName(context, uri)
         val importedAt = System.currentTimeMillis()

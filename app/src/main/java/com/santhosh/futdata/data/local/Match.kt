@@ -1,5 +1,6 @@
 package com.santhosh.futdata.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -9,5 +10,6 @@ data class Match(
     val fileName: String,
     val homeTeam: String,
     val awayTeam: String,
-    val importedAt: Long
+    val importedAt: Long,
+    @ColumnInfo(defaultValue = "statsbomb") val source: String = "statsbomb"
 )

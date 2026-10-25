@@ -12,4 +12,7 @@ interface MatchDao {
 
     @Query("SELECT * FROM matches ORDER BY importedAt DESC")
     fun getAllMatches(): Flow<List<Match>>
+
+    @Query("DELETE FROM matches WHERE id = :matchId")
+    suspend fun deleteMatchById(matchId: Long)
 }

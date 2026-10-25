@@ -21,4 +21,7 @@ interface PlayerDao {
 
     @Query("SELECT * FROM players")
     fun getAllPlayers(): Flow<List<Player>>
+
+    @Query("DELETE FROM players WHERE matchId = :matchId")
+    suspend fun deletePlayersForMatch(matchId: Long)
 }

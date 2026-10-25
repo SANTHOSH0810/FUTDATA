@@ -59,6 +59,48 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
     private val _lineupImportState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val lineupImportState: StateFlow<ImportUiState> = _lineupImportState
 
+    private val _manualMatchCreated = MutableStateFlow<Long?>(null)
+    val manualMatchCreated: StateFlow<Long?> = _manualMatchCreated
+
+    fun createManualMatch(homeTeam: String, awayTeam: String, dateMillis: Long) {
+        viewModelScope.launch {
+            val matchId = repository.createManualMatch(homeTeam, awayTeam, dateMillis)
+            _manualMatchCreated.value = matchId
+        }
+    }
+
+    fun consumeManualMatchCreated() {
+        _manualMatchCreated.value = null
+    }
+
+    fun addManualShot(
+        matchId: Long,
+        playerName: String,
+        team: String,
+        minute: Int,
+        x: Float,
+        y: Float,
+        bodyPart: String,
+        shotType: String,
+        isGoal: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.addManualShot(matchId, playerName, team, minute, x, y, bodyPart, shotType, isGoal)
+        }
+    }
+
+    fun deleteShot(shotId: Long) {
+        viewModelScope.launch {
+            repository.deleteShot(shotId)
+        }
+    }
+
+    fun deleteMatch(matchId: Long) {
+        viewModelScope.launch {
+            repository.deleteMatch(matchId)
+        }
+    }
+
     fun importFile(uri: Uri) {
         viewModelScope.launch {
             _importState.value = ImportUiState.Loading
@@ -119,7 +161,8 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
             awayTeam = awayTeam,
             homeScore = homeScore,
             awayScore = awayScore,
-            dateLabel = dateFormat.format(Date(importedAt))
+            dateLabel = dateFormat.format(Date(importedAt)),
+            source = source
         )
     }
 

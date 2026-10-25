@@ -6,7 +6,8 @@ data class MatchUiModel(
     val awayTeam: String,
     val homeScore: Int,
     val awayScore: Int,
-    val dateLabel: String
+    val dateLabel: String,
+    val source: String
 )
 
 data class PlayerUiModel(
