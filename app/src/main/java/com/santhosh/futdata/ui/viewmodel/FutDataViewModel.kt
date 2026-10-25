@@ -47,6 +47,9 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
             players.toPlayerUiModels(shots)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val shots: StateFlow<List<Shot>> =
+        repository.allShots().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val importState: StateFlow<ImportUiState> = _importState
 

@@ -1,10 +1,27 @@
 package com.santhosh.futdata.ui.matches
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,12 +33,29 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.MatchUiModel
+import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
+import com.santhosh.futdata.ui.theme.MissGrey
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
+import kotlin.math.max
+import kotlin.math.sqrt
+
+private val CardShape = RoundedCornerShape(16.dp)
+private const val PITCH_LENGTH = 120f
+private const val PITCH_WIDTH = 80f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,11 +66,13 @@ fun MatchDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val matches by viewModel.matches.collectAsState()
+    val allShots by viewModel.shots.collectAsState()
     val match = matches.find { it.id == matchId }
 
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = { Text(match?.let { "${it.homeTeam} vs ${it.awayTeam}" } ?: "Match") },
@@ -49,26 +85,356 @@ fun MatchDetailScreen(
             )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-        ) {
-            if (match != null) {
+        if (match == null) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 Text(
-                    text = "${match.homeScore} - ${match.awayScore}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = LimeAccent
+                    text = "Match not found",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(16.dp)
                 )
-                Text(text = match.dateLabel, style = MaterialTheme.typography.bodyMedium)
             }
+        } else {
+            val homeShots = allShots.filter { it.matchId == matchId && it.team == match.homeTeam }
+            val awayShots = allShots.filter { it.matchId == matchId && it.team == match.awayTeam }
+            val homeXg = homeShots.sumOf { (it.myXg ?: 0f).toDouble() }
+            val awayXg = awayShots.sumOf { (it.myXg ?: 0f).toDouble() }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item { MatchHeaderCard(match = match, homeXg = homeXg, awayXg = awayXg) }
+                item { ShotMapCard(match = match, homeShots = homeShots, awayShots = awayShots) }
+                item { XgTimelineCard(match = match, homeShots = homeShots, awayShots = awayShots) }
+                item {
+                    StatComparisonCard(
+                        match = match,
+                        homeShots = homeShots,
+                        awayShots = awayShots,
+                        homeXg = homeXg,
+                        awayXg = awayXg
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchHeaderCard(match: MatchUiModel, homeXg: Double, awayXg: Double) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = match.homeTeam,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.Center) {
+                    Text(
+                        text = "${match.homeScore}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = LimeAccent
+                    )
+                    Text(
+                        text = " - ",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${match.awayScore}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = GoalGold
+                    )
+                }
+                Text(
+                    text = match.awayTeam,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "%.2f xG".format(homeXg),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = LimeAccent,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "%.2f xG".format(awayXg),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = GoalGold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private data class PlottedShot(val x: Float, val y: Float, val isGoal: Boolean, val xg: Float)
+
+private fun List<Shot>.toPlotted(flip: Boolean): List<PlottedShot> = map { shot ->
+    val xg = shot.myXg ?: 0f
+    if (flip) {
+        PlottedShot(PITCH_LENGTH - shot.x, PITCH_WIDTH - shot.y, shot.isGoal, xg)
+    } else {
+        PlottedShot(shot.x, shot.y, shot.isGoal, xg)
+    }
+}
+
+@Composable
+private fun ShotMapCard(match: MatchUiModel, homeShots: List<Shot>, awayShots: List<Shot>) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Shot Map", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (homeShots.isEmpty() && awayShots.isEmpty()) {
+                EmptyPitch()
+            } else {
+                val plotted = homeShots.toPlotted(flip = false) + awayShots.toPlotted(flip = true)
+                val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                val missColor = MissGrey
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(PITCH_LENGTH / PITCH_WIDTH)
+                ) {
+                    drawPitchLines(lineColor)
+                    val sx = size.width / PITCH_LENGTH
+                    val sy = size.height / PITCH_WIDTH
+                    plotted.forEach { shot ->
+                        val radius = 3.dp.toPx() + 16.dp.toPx() * sqrt(shot.xg.coerceAtLeast(0f))
+                        drawCircle(
+                            color = if (shot.isGoal) LimeAccent else missColor.copy(alpha = 0.55f),
+                            radius = radius,
+                            center = Offset(shot.x * sx, shot.y * sy)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendDot(color = LimeAccent, label = "Goal")
+                    LegendDot(color = missColor, label = "Miss")
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawPitchLines(color: Color) {
+    val sx = size.width / PITCH_LENGTH
+    val sy = size.height / PITCH_WIDTH
+    val stroke = 1.5.dp.toPx()
+    fun pt(x: Float, y: Float) = Offset(x * sx, y * sy)
+
+    drawRect(color = color, topLeft = Offset.Zero, size = size, style = Stroke(stroke))
+    drawLine(color, pt(PITCH_LENGTH / 2, 0f), pt(PITCH_LENGTH / 2, PITCH_WIDTH), strokeWidth = stroke)
+    drawCircle(color, radius = 9.15f * sx, center = pt(PITCH_LENGTH / 2, PITCH_WIDTH / 2), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(0f, 18f), size = Size(18f * sx, 44f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(102f, 18f), size = Size(18f * sx, 44f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(0f, 30f), size = Size(6f * sx, 20f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(114f, 30f), size = Size(6f * sx, 20f * sy), style = Stroke(stroke))
+}
+
+@Composable
+private fun EmptyPitch() {
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+    Box(modifier = Modifier.fillMaxWidth().aspectRatio(PITCH_LENGTH / PITCH_WIDTH)) {
+        Canvas(modifier = Modifier.fillMaxSize()) { drawPitchLines(lineColor) }
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = "Pitch diagram, xG timeline and stat comparison coming soon.",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 24.dp)
+                text = "No shots recorded for this match yet",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(24.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(10.dp).background(color = color, shape = CircleShape))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun cumulativeSteps(shots: List<Shot>, maxMinute: Float): List<Offset> {
+    val sorted = shots.sortedBy { it.minute }
+    val points = mutableListOf(Offset(0f, 0f))
+    var cumulative = 0f
+    for (shot in sorted) {
+        points += Offset(shot.minute.toFloat(), cumulative)
+        cumulative += shot.myXg ?: 0f
+        points += Offset(shot.minute.toFloat(), cumulative)
+    }
+    points += Offset(maxMinute, cumulative)
+    return points
+}
+
+private fun goalMarkers(shots: List<Shot>): List<Offset> {
+    val sorted = shots.sortedBy { it.minute }
+    var cumulative = 0f
+    val markers = mutableListOf<Offset>()
+    for (shot in sorted) {
+        cumulative += shot.myXg ?: 0f
+        if (shot.isGoal) markers += Offset(shot.minute.toFloat(), cumulative)
+    }
+    return markers
+}
+
+@Composable
+private fun XgTimelineCard(match: MatchUiModel, homeShots: List<Shot>, awayShots: List<Shot>) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Cumulative xG", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (homeShots.isEmpty() && awayShots.isEmpty()) {
+                Text(
+                    text = "No shots recorded for this match yet",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            } else {
+                val maxMinute = max(90, (homeShots + awayShots).maxOfOrNull { it.minute } ?: 90).toFloat()
+                val homeSteps = cumulativeSteps(homeShots, maxMinute)
+                val awaySteps = cumulativeSteps(awayShots, maxMinute)
+                val maxCum = max(
+                    homeSteps.maxOf { it.y },
+                    awaySteps.maxOf { it.y }
+                ).coerceAtLeast(0.1f)
+                val homeGoals = goalMarkers(homeShots)
+                val awayGoals = goalMarkers(awayShots)
+                val gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(180.dp)) {
+                    fun mapPoint(p: Offset) = Offset(
+                        p.x / maxMinute * size.width,
+                        size.height - (p.y / maxCum * size.height)
+                    )
+
+                    drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+                    val halfX = 45f / maxMinute * size.width
+                    drawLine(gridColor, Offset(halfX, 0f), Offset(halfX, size.height), strokeWidth = 1.dp.toPx())
+
+                    fun drawStepLine(points: List<Offset>, color: Color) {
+                        val path = Path()
+                        points.forEachIndexed { index, p ->
+                            val mapped = mapPoint(p)
+                            if (index == 0) path.moveTo(mapped.x, mapped.y) else path.lineTo(mapped.x, mapped.y)
+                        }
+                        drawPath(path, color = color, style = Stroke(width = 2.5.dp.toPx()))
+                    }
+
+                    drawStepLine(homeSteps, LimeAccent)
+                    drawStepLine(awaySteps, GoalGold)
+
+                    homeGoals.forEach { drawCircle(LimeAccent, radius = 5.dp.toPx(), center = mapPoint(it)) }
+                    awayGoals.forEach { drawCircle(GoalGold, radius = 5.dp.toPx(), center = mapPoint(it)) }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendDot(color = LimeAccent, label = match.homeTeam)
+                    LegendDot(color = GoalGold, label = match.awayTeam)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatComparisonCard(
+    match: MatchUiModel,
+    homeShots: List<Shot>,
+    awayShots: List<Shot>,
+    homeXg: Double,
+    awayXg: Double
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Stat Comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            StatRow(label = "Shots", homeValue = homeShots.size.toString(), awayValue = awayShots.size.toString())
+            StatRow(
+                label = "Goals",
+                homeValue = homeShots.count { it.isGoal }.toString(),
+                awayValue = awayShots.count { it.isGoal }.toString()
+            )
+            StatRow(label = "xG", homeValue = "%.2f".format(homeXg), awayValue = "%.2f".format(awayXg))
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, homeValue: String, awayValue: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = homeValue,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = LimeAccent,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = awayValue,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = GoalGold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

@@ -1,10 +1,27 @@
 package com.santhosh.futdata.ui.players
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,12 +33,29 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.PlayerUiModel
 import com.santhosh.futdata.ui.theme.LimeAccent
+import com.santhosh.futdata.ui.theme.MissGrey
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
+import kotlin.math.sqrt
+
+private val CardShape = RoundedCornerShape(16.dp)
+private const val PITCH_LENGTH = 120f
+private const val PITCH_WIDTH = 80f
+private const val HALF_PITCH_START = 60f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,11 +66,13 @@ fun PlayerDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val players by viewModel.players.collectAsState()
+    val allShots by viewModel.shots.collectAsState()
     val player = players.find { it.id == playerId }
 
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = { Text(player?.name ?: "Player") },
@@ -49,26 +85,223 @@ fun PlayerDetailScreen(
             )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-        ) {
-            if (player != null) {
-                Text(text = player.team, style = MaterialTheme.typography.bodyMedium)
+        if (player == null) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 Text(
-                    text = "Shots: ${player.shots}   Goals: ${player.goals}   xG: %.1f".format(player.totalXg),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = LimeAccent,
-                    modifier = Modifier.padding(top = 8.dp)
+                    text = "Player not found",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(16.dp)
                 )
             }
+        } else {
+            val shots = allShots.filter { it.playerName == player.name }
+            val xgPerShot = if (shots.isEmpty()) 0.0 else player.totalXg / shots.size
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item { PlayerHeaderCard(player) }
+                item { PlayerStatRow(player, xgPerShot) }
+                item { PlayerShotMapCard(shots) }
+                item { PlayerInsightCard(player) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerHeaderCard(player: PlayerUiModel) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "Pitch diagram of this player's shots coming soon.",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 24.dp)
+                text = player.name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = player.team,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerStatRow(player: PlayerUiModel, xgPerShot: Double) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            BigStat(label = "Shots", value = player.shots.toString())
+            BigStat(label = "Goals", value = player.goals.toString())
+            BigStat(label = "xG", value = "%.2f".format(player.totalXg))
+            BigStat(label = "xG/Shot", value = "%.2f".format(xgPerShot))
+        }
+    }
+}
+
+@Composable
+private fun BigStat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LimeAccent)
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PlayerShotMapCard(shots: List<Shot>) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Shot Map", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (shots.isEmpty()) {
+                EmptyHalfPitch()
+            } else {
+                val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                val missColor = MissGrey
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(PITCH_WIDTH / (PITCH_LENGTH - HALF_PITCH_START))
+                        .clipToBounds()
+                ) {
+                    drawHalfPitchLines(lineColor)
+                    val scale = size.width / PITCH_WIDTH
+                    shots.forEach { shot ->
+                        val xg = shot.myXg ?: 0f
+                        val radius = 3.dp.toPx() + 16.dp.toPx() * sqrt(xg.coerceAtLeast(0f))
+                        drawCircle(
+                            color = if (shot.isGoal) LimeAccent else missColor.copy(alpha = 0.55f),
+                            radius = radius,
+                            center = Offset(shot.y * scale, (PITCH_LENGTH - shot.x) * scale)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendDot(color = LimeAccent, label = "Goal")
+                    LegendDot(color = missColor, label = "Miss")
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Bigger circle = better chance",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = FontStyle.Italic
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawHalfPitchLines(color: Color) {
+    val scale = size.width / PITCH_WIDTH
+    val stroke = 1.5.dp.toPx()
+
+    drawRect(color = color, topLeft = Offset.Zero, size = size, style = Stroke(stroke))
+    drawRect(
+        color = color,
+        topLeft = Offset(18f * scale, 0f),
+        size = Size(44f * scale, 18f * scale),
+        style = Stroke(stroke)
+    )
+    drawRect(
+        color = color,
+        topLeft = Offset(30f * scale, 0f),
+        size = Size(20f * scale, 6f * scale),
+        style = Stroke(stroke)
+    )
+    drawLine(
+        color = color,
+        start = Offset(36f * scale, 0f),
+        end = Offset(44f * scale, 0f),
+        strokeWidth = stroke * 2
+    )
+    val centerX = 40f * scale
+    val centerY = size.height
+    val radius = 9.15f * scale
+    drawArc(
+        color = color,
+        startAngle = 180f,
+        sweepAngle = 180f,
+        useCenter = false,
+        topLeft = Offset(centerX - radius, centerY - radius),
+        size = Size(radius * 2, radius * 2),
+        style = Stroke(stroke)
+    )
+}
+
+@Composable
+private fun EmptyHalfPitch() {
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(PITCH_WIDTH / (PITCH_LENGTH - HALF_PITCH_START))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) { drawHalfPitchLines(lineColor) }
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "No shots recorded for this player yet",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(10.dp).background(color = color, shape = CircleShape))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PlayerInsightCard(player: PlayerUiModel) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            val goalWord = if (player.goals == 1) "goal" else "goals"
+            Text(
+                text = "${player.goals} $goalWord from %.1f xG".format(player.totalXg),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Small sample, don't over-read this.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontStyle = FontStyle.Italic
             )
         }
     }

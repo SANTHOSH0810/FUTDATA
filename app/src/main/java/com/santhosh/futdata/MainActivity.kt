@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -70,8 +71,10 @@ private fun FutDataApp() {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = bottomNavItems.any { it.route == currentRoute }
 
+    PitchNightBackground {
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(containerColor = Color.Transparent) {
@@ -92,7 +95,6 @@ private fun FutDataApp() {
             }
         }
     ) { innerPadding ->
-        PitchNightBackground {
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Home.route,
@@ -134,7 +136,7 @@ private fun FutDataApp() {
                 PlayerDetailScreen(viewModel = viewModel, playerId = playerId, onBack = { navController.popBackStack() })
             }
         }
-        }
+    }
     }
 }
 
