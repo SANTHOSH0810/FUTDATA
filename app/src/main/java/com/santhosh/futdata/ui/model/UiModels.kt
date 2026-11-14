@@ -66,3 +66,30 @@ sealed interface TeamStatsUiModel {
 
     data class Available(val rows: List<TeamStatRow>) : TeamStatsUiModel
 }
+
+/** One player node in a pass network: their average involvement position and how involved they were. */
+data class PassNetworkNode(
+    val rank: Int,
+    val playerName: String,
+    val x: Float,
+    val y: Float,
+    val involvement: Int
+)
+
+/** A completed-pass link between two nodes (by rank) with at least 3 passes between them, either direction. */
+data class PassNetworkEdge(
+    val fromRank: Int,
+    val toRank: Int,
+    val count: Int
+)
+
+data class PassNetworkTeam(
+    val nodes: List<PassNetworkNode>,
+    val edges: List<PassNetworkEdge>
+)
+
+sealed interface PassNetworkUiModel {
+    data object ManualMatch : PassNetworkUiModel
+    data object NoEventData : PassNetworkUiModel
+    data class Available(val home: PassNetworkTeam, val away: PassNetworkTeam) : PassNetworkUiModel
+}

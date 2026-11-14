@@ -13,6 +13,10 @@ import com.santhosh.futdata.data.repository.ImportResult
 import com.santhosh.futdata.data.repository.LineupImportResult
 import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
+import com.santhosh.futdata.ui.model.PassNetworkEdge
+import com.santhosh.futdata.ui.model.PassNetworkNode
+import com.santhosh.futdata.ui.model.PassNetworkTeam
+import com.santhosh.futdata.ui.model.PassNetworkUiModel
 import com.santhosh.futdata.ui.model.PlayerUiModel
 import com.santhosh.futdata.ui.model.TeamStatRow
 import com.santhosh.futdata.ui.model.TeamStatsUiModel
@@ -68,6 +72,13 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
     fun keyPassArrows(playerName: String): Flow<List<KeyPassArrow>> =
         combine(repository.allShots(), repository.allEvents()) { allShots, allEvents ->
             withContext(Dispatchers.Default) { computeKeyPassArrows(playerName, allShots, allEvents) }
+        }
+
+    /** Pass network for one match, computed off the main thread. Null only until the first emission arrives. */
+    fun passNetwork(matchId: Long): Flow<PassNetworkUiModel?> =
+        combine(matches, repository.eventsForMatch(matchId)) { allMatches, events ->
+            val match = allMatches.find { it.id == matchId } ?: return@combine null
+            withContext(Dispatchers.Default) { computePassNetwork(match, events) }
         }
 
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
@@ -249,6 +260,73 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         )
 
         return TeamStatsUiModel.Available(rows)
+    }
+
+    private fun computePassNetwork(match: MatchUiModel, events: List<Event>): PassNetworkUiModel {
+        if (match.source == "manual") return PassNetworkUiModel.ManualMatch
+        if (events.isEmpty()) return PassNetworkUiModel.NoEventData
+        return PassNetworkUiModel.Available(
+            home = computeTeamPassNetwork(match.homeTeam, events),
+            away = computeTeamPassNetwork(match.awayTeam, events)
+        )
+    }
+
+    private fun computeTeamPassNetwork(team: String, events: List<Event>): PassNetworkTeam {
+        val completed = events.filter {
+            it.team == team && it.type == "Pass" && it.outcome == "Complete" && it.recipientName != null
+        }
+
+        val involvement = mutableMapOf<String, Int>()
+        val sumX = mutableMapOf<String, Float>()
+        val sumY = mutableMapOf<String, Float>()
+
+        for (pass in completed) {
+            val endX = pass.endX ?: continue
+            val endY = pass.endY ?: continue
+            val recipient = pass.recipientName ?: continue
+
+            involvement[pass.playerName] = (involvement[pass.playerName] ?: 0) + 1
+            sumX[pass.playerName] = (sumX[pass.playerName] ?: 0f) + pass.x
+            sumY[pass.playerName] = (sumY[pass.playerName] ?: 0f) + pass.y
+
+            involvement[recipient] = (involvement[recipient] ?: 0) + 1
+            sumX[recipient] = (sumX[recipient] ?: 0f) + endX
+            sumY[recipient] = (sumY[recipient] ?: 0f) + endY
+        }
+
+        val topNames = involvement.entries.sortedByDescending { it.value }.take(11).map { it.key }
+        val topSet = topNames.toSet()
+        val rankByName = topNames.withIndex().associate { (index, name) -> name to (index + 1) }
+
+        val nodes = topNames.map { name ->
+            val count = involvement.getValue(name)
+            PassNetworkNode(
+                rank = rankByName.getValue(name),
+                playerName = name,
+                x = sumX.getValue(name) / count,
+                y = sumY.getValue(name) / count,
+                involvement = count
+            )
+        }
+
+        val pairCounts = mutableMapOf<Pair<String, String>, Int>()
+        for (pass in completed) {
+            val recipient = pass.recipientName ?: continue
+            val passer = pass.playerName
+            if (passer == recipient || passer !in topSet || recipient !in topSet) continue
+            val key = if (passer < recipient) passer to recipient else recipient to passer
+            pairCounts[key] = (pairCounts[key] ?: 0) + 1
+        }
+
+        val edges = pairCounts.filter { it.value >= 3 }.map { (pair, count) ->
+            PassNetworkEdge(
+                fromRank = rankByName.getValue(pair.first),
+                toRank = rankByName.getValue(pair.second),
+                count = count
+            )
+        }
+
+        return PassNetworkTeam(nodes, edges)
     }
 
     private fun List<Player>.toPlayerUiModels(

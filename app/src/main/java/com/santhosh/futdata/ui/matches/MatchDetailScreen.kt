@@ -3,6 +3,7 @@ package com.santhosh.futdata.ui.matches
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,18 +50,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.ui.model.MatchUiModel
+import com.santhosh.futdata.ui.model.PassNetworkEdge
+import com.santhosh.futdata.ui.model.PassNetworkNode
+import com.santhosh.futdata.ui.model.PassNetworkTeam
+import com.santhosh.futdata.ui.model.PassNetworkUiModel
 import com.santhosh.futdata.ui.model.TeamStatRow
 import com.santhosh.futdata.ui.model.TeamStatsUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
@@ -135,6 +150,7 @@ fun MatchDetailScreen(
             val homeXg = homeShots.sumOf { (it.myXg ?: 0f).toDouble() }
             val awayXg = awayShots.sumOf { (it.myXg ?: 0f).toDouble() }
             val teamStats by remember(matchId) { viewModel.teamStats(matchId) }.collectAsState(initial = null)
+            val passNetwork by remember(matchId) { viewModel.passNetwork(matchId) }.collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -156,6 +172,7 @@ fun MatchDetailScreen(
                     )
                 }
                 item { TeamStatsCard(teamStats = teamStats) }
+                item { PassNetworkCard(match = match, passNetwork = passNetwork) }
                 if (match.source == "manual") {
                     item {
                         Button(
@@ -624,5 +641,215 @@ private fun SingleFillBar(fraction: Float, fillColor: Color, trackColor: Color) 
     ) {
         drawRect(color = trackColor, size = size)
         drawRect(color = fillColor, size = Size(size.width * clamped, size.height))
+    }
+}
+
+private enum class PassNetworkSide { HOME, AWAY }
+private const val PASS_NODE_MIN_RADIUS_DP = 11f
+private const val PASS_NODE_MAX_EXTRA_RADIUS_DP = 10f
+private const val PASS_EDGE_MIN_WIDTH_DP = 1.5f
+private const val PASS_EDGE_MAX_EXTRA_WIDTH_DP = 4.5f
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PassNetworkCard(match: MatchUiModel, passNetwork: PassNetworkUiModel?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Pass network", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            when (passNetwork) {
+                null -> Unit
+                PassNetworkUiModel.ManualMatch -> {
+                    Text(
+                        text = "Not available for manually logged matches.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                PassNetworkUiModel.NoEventData -> {
+                    Text(
+                        text = "Re-import this match to see the pass network.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is PassNetworkUiModel.Available -> {
+                    var side by remember(match.id) { mutableStateOf(PassNetworkSide.HOME) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = side == PassNetworkSide.HOME,
+                            onClick = { side = PassNetworkSide.HOME },
+                            label = { Text(match.homeTeam) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = LimeAccent,
+                                selectedLabelColor = Color.Black
+                            )
+                        )
+                        FilterChip(
+                            selected = side == PassNetworkSide.AWAY,
+                            onClick = { side = PassNetworkSide.AWAY },
+                            label = { Text(match.awayTeam) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = GoalGold,
+                                selectedLabelColor = Color.Black
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val team = if (side == PassNetworkSide.HOME) passNetwork.home else passNetwork.away
+                    val teamColor = if (side == PassNetworkSide.HOME) LimeAccent else GoalGold
+                    if (team.nodes.isEmpty()) {
+                        Text(
+                            text = "No completed passes recorded for this team.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        PassNetworkSection(team = team, teamColor = teamColor)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class PassNetworkScreenNode(val node: PassNetworkNode, val center: Offset, val radiusPx: Float)
+
+@Composable
+private fun PassNetworkSection(team: PassNetworkTeam, teamColor: Color) {
+    var selectedRank by remember(team) { mutableStateOf<Int?>(null) }
+    PassNetworkPitch(
+        team = team,
+        teamColor = teamColor,
+        selectedRank = selectedRank,
+        onNodeTap = { rank -> selectedRank = if (selectedRank == rank) null else rank }
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    PassNetworkLegend(team = team, teamColor = teamColor, selectedRank = selectedRank)
+}
+
+@Composable
+private fun PassNetworkPitch(
+    team: PassNetworkTeam,
+    teamColor: Color,
+    selectedRank: Int?,
+    onNodeTap: (Int) -> Unit
+) {
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val textMeasurer = rememberTextMeasurer()
+    val maxInvolvement = team.nodes.maxOf { it.involvement }
+    val maxEdgeCount = team.edges.maxOfOrNull { it.count } ?: 1
+
+    val screenNodes = remember(team, canvasSize) {
+        if (canvasSize.width == 0 || canvasSize.height == 0) {
+            emptyList()
+        } else {
+            val sx = canvasSize.width / PITCH_LENGTH
+            val sy = canvasSize.height / PITCH_WIDTH
+            team.nodes.map { node ->
+                val radiusDp = PASS_NODE_MIN_RADIUS_DP +
+                    PASS_NODE_MAX_EXTRA_RADIUS_DP * sqrt(node.involvement.toFloat() / maxInvolvement)
+                PassNetworkScreenNode(
+                    node = node,
+                    center = Offset(node.x * sx, node.y * sy),
+                    radiusPx = radiusDp
+                )
+            }
+        }
+    }
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(PITCH_LENGTH / PITCH_WIDTH)
+            .clipToBounds()
+            .onSizeChanged { canvasSize = it }
+            .pointerInput(screenNodes) {
+                detectTapGestures { tapOffset ->
+                    val hit = screenNodes.minByOrNull { (tapOffset - it.center).getDistance() }
+                        ?.takeIf { (tapOffset - it.center).getDistance() <= it.radiusPx.dp.toPx() + 8.dp.toPx() }
+                    hit?.let { onNodeTap(it.node.rank) }
+                }
+            }
+    ) {
+        drawPitchLines(lineColor)
+
+        team.edges.forEach { edge ->
+            val from = screenNodes.find { it.node.rank == edge.fromRank }
+            val to = screenNodes.find { it.node.rank == edge.toRank }
+            if (from == null || to == null) return@forEach
+            val isHighlighted = selectedRank != null && (edge.fromRank == selectedRank || edge.toRank == selectedRank)
+            val isDimmed = selectedRank != null && !isHighlighted
+            val widthDp = PASS_EDGE_MIN_WIDTH_DP + PASS_EDGE_MAX_EXTRA_WIDTH_DP * (edge.count.toFloat() / maxEdgeCount)
+            drawLine(
+                color = teamColor.copy(alpha = if (isDimmed) 0.15f else 0.85f),
+                start = from.center,
+                end = to.center,
+                strokeWidth = widthDp.dp.toPx()
+            )
+        }
+
+        screenNodes.forEach { screenNode ->
+            val rank = screenNode.node.rank
+            val isSelected = rank == selectedRank
+            val isConnectedToSelection = selectedRank != null && team.edges.any {
+                (it.fromRank == selectedRank && it.toRank == rank) || (it.toRank == selectedRank && it.fromRank == rank)
+            }
+            val isDimmed = selectedRank != null && !isSelected && !isConnectedToSelection
+            val radiusPx = screenNode.radiusPx.dp.toPx()
+
+            drawCircle(
+                color = teamColor.copy(alpha = if (isDimmed) 0.3f else 1f),
+                radius = radiusPx,
+                center = screenNode.center
+            )
+            drawCircle(
+                color = Color.Black.copy(alpha = if (isDimmed) 0.3f else 0.8f),
+                radius = radiusPx,
+                center = screenNode.center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            val label = rank.toString()
+            val measured = textMeasurer.measure(
+                text = label,
+                style = TextStyle(color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            )
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(
+                    screenNode.center.x - measured.size.width / 2f,
+                    screenNode.center.y - measured.size.height / 2f
+                ),
+                alpha = if (isDimmed) 0.4f else 1f
+            )
+        }
+
+        // "Attacking ->" direction label, top-left of the pitch (raw StatsBomb coordinates, not flipped).
+        val arrowLabel = textMeasurer.measure(
+            text = "Attacking →",
+            style = TextStyle(color = lineColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        )
+        drawText(textLayoutResult = arrowLabel, topLeft = Offset(6.dp.toPx(), 6.dp.toPx()))
+    }
+}
+
+@Composable
+private fun PassNetworkLegend(team: PassNetworkTeam, teamColor: Color, selectedRank: Int?) {
+    Column {
+        team.nodes.sortedBy { it.rank }.forEach { node ->
+            val isSelected = node.rank == selectedRank
+            Text(
+                text = "${node.rank}. ${node.playerName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isSelected) teamColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+            )
+        }
     }
 }
