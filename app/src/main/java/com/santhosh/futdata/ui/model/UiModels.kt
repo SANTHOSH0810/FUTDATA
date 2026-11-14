@@ -93,3 +93,15 @@ sealed interface PassNetworkUiModel {
     data object NoEventData : PassNetworkUiModel
     data class Available(val home: PassNetworkTeam, val away: PassNetworkTeam) : PassNetworkUiModel
 }
+
+sealed interface ActivityHeatmapUiModel {
+    data object ManualMatch : ActivityHeatmapUiModel
+    data object NoEventData : ActivityHeatmapUiModel
+
+    /** counts[col][row] is a 12x8 grid over the full pitch (each cell 10x10 StatsBomb units). */
+    data class Available(
+        val counts: List<List<Int>>,
+        val totalActions: Int,
+        val summary: String
+    ) : ActivityHeatmapUiModel
+}

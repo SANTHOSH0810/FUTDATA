@@ -11,6 +11,7 @@ import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.data.repository.FutDataRepository
 import com.santhosh.futdata.data.repository.ImportResult
 import com.santhosh.futdata.data.repository.LineupImportResult
+import com.santhosh.futdata.ui.model.ActivityHeatmapUiModel
 import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PassNetworkEdge
@@ -42,6 +43,15 @@ sealed interface ImportUiState {
 }
 
 data class LineupPrompt(val matchId: Long)
+
+private const val HEATMAP_COLS = 12
+private const val HEATMAP_ROWS = 8
+private const val HEATMAP_PITCH_LENGTH = 120f
+private const val HEATMAP_PITCH_WIDTH = 80f
+private val HEATMAP_TRACKED_TYPES = setOf(
+    "Pass", "Carry", "Dribble", "Pressure", "Duel", "Interception",
+    "Ball Recovery", "Clearance", "Block"
+)
 
 class FutDataViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -79,6 +89,13 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         combine(matches, repository.eventsForMatch(matchId)) { allMatches, events ->
             val match = allMatches.find { it.id == matchId } ?: return@combine null
             withContext(Dispatchers.Default) { computePassNetwork(match, events) }
+        }
+
+    /** A player's activity heatmap across all their matches, computed off the main thread. */
+    fun activityHeatmap(playerName: String): Flow<ActivityHeatmapUiModel?> =
+        combine(repository.allShots(), repository.allEvents(), players) { allShots, allEvents, allPlayers ->
+            val player = allPlayers.find { it.name == playerName } ?: return@combine null
+            withContext(Dispatchers.Default) { computeActivityHeatmap(player, allShots, allEvents) }
         }
 
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
@@ -327,6 +344,64 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         }
 
         return PassNetworkTeam(nodes, edges)
+    }
+
+    private fun computeActivityHeatmap(player: PlayerUiModel, allShots: List<Shot>, allEvents: List<Event>): ActivityHeatmapUiModel {
+        if (player.isManualOnly) return ActivityHeatmapUiModel.ManualMatch
+        val playerEvents = allEvents.filter { it.playerName == player.name }
+        if (playerEvents.isEmpty()) return ActivityHeatmapUiModel.NoEventData
+
+        val points = mutableListOf<Pair<Float, Float>>()
+        playerEvents.filter { it.type in HEATMAP_TRACKED_TYPES }.forEach { points += it.x to it.y }
+        allShots.filter { it.playerName == player.name }.forEach { points += it.x to it.y }
+
+        val cellLength = HEATMAP_PITCH_LENGTH / HEATMAP_COLS
+        val cellWidth = HEATMAP_PITCH_WIDTH / HEATMAP_ROWS
+        val counts = Array(HEATMAP_COLS) { IntArray(HEATMAP_ROWS) }
+        for ((x, y) in points) {
+            val col = (x / cellLength).toInt().coerceIn(0, HEATMAP_COLS - 1)
+            val row = (y / cellWidth).toInt().coerceIn(0, HEATMAP_ROWS - 1)
+            counts[col][row]++
+        }
+
+        val summary = if (points.isEmpty()) {
+            "0 actions recorded"
+        } else {
+            var busiestCol = 0
+            var busiestRow = 0
+            var busiestCount = -1
+            for (col in 0 until HEATMAP_COLS) {
+                for (row in 0 until HEATMAP_ROWS) {
+                    if (counts[col][row] > busiestCount) {
+                        busiestCount = counts[col][row]
+                        busiestCol = col
+                        busiestRow = row
+                    }
+                }
+            }
+
+            val thirdCenterX = busiestCol * cellLength + cellLength / 2
+            val thirdLabel = when {
+                thirdCenterX < 40f -> "defensive third"
+                thirdCenterX < 80f -> "middle third"
+                else -> "final third"
+            }
+            val laneCenterY = busiestRow * cellWidth + cellWidth / 2
+            val laneLabel = when {
+                laneCenterY < 16f -> "left wing"
+                laneCenterY < 32f -> "left half-space"
+                laneCenterY < 48f -> "central"
+                laneCenterY < 64f -> "right half-space"
+                else -> "right wing"
+            }
+            "${points.size} actions, most in the $laneLabel, $thirdLabel"
+        }
+
+        return ActivityHeatmapUiModel.Available(
+            counts = counts.map { it.toList() },
+            totalActions = points.size,
+            summary = summary
+        )
     }
 
     private fun List<Player>.toPlayerUiModels(

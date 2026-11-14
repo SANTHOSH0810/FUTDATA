@@ -43,17 +43,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.ActivityHeatmapUiModel
 import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PlayerUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
 import com.santhosh.futdata.ui.theme.MissGreyLight
+import com.santhosh.futdata.ui.theme.PitchGreenContainerDark
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -65,6 +72,8 @@ private const val PITCH_LENGTH = 120f
 private const val PITCH_WIDTH = 80f
 private const val HALF_PITCH_START = 60f
 private const val MIN_SHOT_RADIUS_DP = 6f
+private const val HEATMAP_COLS = 12
+private const val HEATMAP_ROWS = 8
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +117,8 @@ fun PlayerDetailScreen(
             val xgPerShot = if (shots.isEmpty()) 0.0 else player.totalXg / shots.size
             val keyPassArrows by remember(player.name) { viewModel.keyPassArrows(player.name) }
                 .collectAsState(initial = emptyList())
+            val activityHeatmap by remember(player.name) { viewModel.activityHeatmap(player.name) }
+                .collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -119,6 +130,7 @@ fun PlayerDetailScreen(
                 item { PlayerHeaderCard(player) }
                 item { PlayerStatRow(player, xgPerShot) }
                 item { PlayerChanceCreationCard(player, keyPassArrows) }
+                item { PlayerActivityHeatmapCard(activityHeatmap) }
                 item { PlayerShotMapCard(shots, matches) }
                 item { PlayerInsightCard(player) }
             }
@@ -265,6 +277,93 @@ private fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color) {
         close()
     }
     drawPath(path = arrowHead, color = color)
+}
+
+@Composable
+private fun PlayerActivityHeatmapCard(heatmap: ActivityHeatmapUiModel?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Activity heatmap", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            when (heatmap) {
+                null -> Unit
+                ActivityHeatmapUiModel.ManualMatch -> {
+                    Text(
+                        text = "Not available for manually logged matches.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                ActivityHeatmapUiModel.NoEventData -> {
+                    Text(
+                        text = "Re-import this match to see the heatmap.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is ActivityHeatmapUiModel.Available -> {
+                    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    val textMeasurer = rememberTextMeasurer()
+                    val maxCount = (heatmap.counts.flatten().maxOrNull() ?: 0).coerceAtLeast(1)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(PITCH_LENGTH / PITCH_WIDTH)
+                            .clipToBounds()
+                    ) {
+                        val cellWidthPx = size.width / HEATMAP_COLS
+                        val cellHeightPx = size.height / HEATMAP_ROWS
+                        for (col in 0 until HEATMAP_COLS) {
+                            for (row in 0 until HEATMAP_ROWS) {
+                                val count = heatmap.counts[col][row]
+                                if (count <= 0) continue
+                                val fraction = (count.toFloat() / maxCount).coerceIn(0f, 1f)
+                                val cellColor = lerp(PitchGreenContainerDark, LimeAccent, fraction)
+                                    .copy(alpha = fraction)
+                                drawRect(
+                                    color = cellColor,
+                                    topLeft = Offset(col * cellWidthPx, row * cellHeightPx),
+                                    size = Size(cellWidthPx, cellHeightPx)
+                                )
+                            }
+                        }
+                        drawFullPitchLines(lineColor)
+
+                        val arrowLabel = textMeasurer.measure(
+                            text = "Attacking →",
+                            style = TextStyle(color = lineColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        )
+                        drawText(textLayoutResult = arrowLabel, topLeft = Offset(6.dp.toPx(), 6.dp.toPx()))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = heatmap.summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawFullPitchLines(color: Color) {
+    val sx = size.width / PITCH_LENGTH
+    val sy = size.height / PITCH_WIDTH
+    val stroke = 1.5.dp.toPx()
+    fun pt(x: Float, y: Float) = Offset(x * sx, y * sy)
+
+    drawRect(color = color, topLeft = Offset.Zero, size = size, style = Stroke(stroke))
+    drawLine(color, pt(PITCH_LENGTH / 2, 0f), pt(PITCH_LENGTH / 2, PITCH_WIDTH), strokeWidth = stroke)
+    drawCircle(color, radius = 9.15f * sx, center = pt(PITCH_LENGTH / 2, PITCH_WIDTH / 2), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(0f, 18f), size = Size(18f * sx, 44f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(102f, 18f), size = Size(18f * sx, 44f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(0f, 30f), size = Size(6f * sx, 20f * sy), style = Stroke(stroke))
+    drawRect(color, topLeft = pt(114f, 30f), size = Size(6f * sx, 20f * sy), style = Stroke(stroke))
 }
 
 @Composable
