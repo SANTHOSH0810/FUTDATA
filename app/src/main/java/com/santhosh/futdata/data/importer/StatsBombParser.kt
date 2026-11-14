@@ -1,6 +1,7 @@
 package com.santhosh.futdata.data.importer
 
 import org.json.JSONArray
+import org.json.JSONObject
 
 data class ParsedShot(
     val playerName: String,
@@ -11,7 +12,8 @@ data class ParsedShot(
     val bodyPart: String,
     val shotType: String,
     val isGoal: Boolean,
-    val statsbombXg: Float?
+    val statsbombXg: Float?,
+    val keyPassId: String?
 )
 
 data class ParsedPlayer(
@@ -20,11 +22,30 @@ data class ParsedPlayer(
     val position: String?
 )
 
+data class ParsedEvent(
+    val statsbombEventId: String,
+    val type: String,
+    val team: String,
+    val playerName: String,
+    val minute: Int,
+    val second: Int,
+    val x: Float,
+    val y: Float,
+    val endX: Float?,
+    val endY: Float?,
+    val outcome: String?,
+    val recipientName: String?,
+    val possessionTeam: String,
+    val isShotAssist: Boolean,
+    val isGoalAssist: Boolean
+)
+
 data class ParsedMatch(
     val homeTeam: String,
     val awayTeam: String,
     val shots: List<ParsedShot>,
-    val lineupPlayers: List<ParsedPlayer>
+    val lineupPlayers: List<ParsedPlayer>,
+    val events: List<ParsedEvent>
 )
 
 /**
@@ -34,10 +55,17 @@ data class ParsedMatch(
  */
 object StatsBombParser {
 
+    /** StatsBomb event types we persist to the `events` table, beyond shots (which get their own table). */
+    private val TRACKED_EVENT_TYPES = setOf(
+        "Pass", "Carry", "Dribble", "Pressure", "Duel", "Interception",
+        "Ball Recovery", "Clearance", "Block", "Foul Committed"
+    )
+
     fun parse(json: String, fallbackFileName: String): ParsedMatch {
         val events = JSONArray(json)
         val teamNamesInOrder = LinkedHashSet<String>()
         val shots = mutableListOf<ParsedShot>()
+        val trackedEvents = mutableListOf<ParsedEvent>()
         // Keyed by player name: the events file only ever gives us the players who
         // actually appeared (Starting XI + subs), never the unused bench.
         val lineupPlayers = LinkedHashMap<String, ParsedPlayer>()
@@ -47,8 +75,9 @@ object StatsBombParser {
             event.optJSONObject("team")?.optString("name")?.takeIf { it.isNotBlank() }
                 ?.let { teamNamesInOrder.add(it) }
 
-            when (event.optJSONObject("type")?.optString("name")) {
-                "Shot" -> {
+            val typeName = event.optJSONObject("type")?.optString("name")
+            when {
+                typeName == "Shot" -> {
                     val location = event.getJSONArray("location")
                     val shotObj = event.getJSONObject("shot")
 
@@ -66,11 +95,16 @@ object StatsBombParser {
                                 shotObj.getDouble("statsbomb_xg").toFloat()
                             } else {
                                 null
+                            },
+                            keyPassId = if (shotObj.has("key_pass_id") && !shotObj.isNull("key_pass_id")) {
+                                shotObj.getString("key_pass_id")
+                            } else {
+                                null
                             }
                         )
                     )
                 }
-                "Starting XI" -> {
+                typeName == "Starting XI" -> {
                     val team = event.getJSONObject("team").getString("name")
                     val lineup = event.getJSONObject("tactics").getJSONArray("lineup")
                     for (j in 0 until lineup.length()) {
@@ -81,7 +115,7 @@ object StatsBombParser {
                         lineupPlayers[playerName] = ParsedPlayer(playerName, team, position)
                     }
                 }
-                "Substitution" -> {
+                typeName == "Substitution" -> {
                     val team = event.getJSONObject("team").getString("name")
                     val incomingName = event.optJSONObject("substitution")
                         ?.optJSONObject("replacement")?.optString("name")
@@ -90,11 +124,50 @@ object StatsBombParser {
                         lineupPlayers[incomingName] = ParsedPlayer(incomingName, team, null)
                     }
                 }
+                typeName in TRACKED_EVENT_TYPES -> {
+                    // A single malformed event (missing player/location/etc.) is skipped rather
+                    // than aborting the whole import.
+                    parseTrackedEvent(event, typeName!!)?.let { trackedEvents.add(it) }
+                }
             }
         }
 
         val (homeTeam, awayTeam) = resolveTeams(teamNamesInOrder.toList(), fallbackFileName)
-        return ParsedMatch(homeTeam, awayTeam, shots, lineupPlayers.values.toList())
+        return ParsedMatch(homeTeam, awayTeam, shots, lineupPlayers.values.toList(), trackedEvents)
+    }
+
+    private fun parseTrackedEvent(event: JSONObject, typeName: String): ParsedEvent? {
+        return try {
+            val location = event.getJSONArray("location")
+            // StatsBomb nests type-specific fields under a key named after the type,
+            // e.g. "pass", "ball_recovery", "foul_committed".
+            val subObj = event.optJSONObject(typeName.lowercase().replace(" ", "_"))
+            val endLocation = subObj?.optJSONArray("end_location")
+            val outcomeName = subObj?.optJSONObject("outcome")?.optString("name")?.takeIf { it.isNotBlank() }
+            // StatsBomb omits "outcome" entirely for a completed pass.
+            val outcome = if (typeName == "Pass" && outcomeName == null) "Complete" else outcomeName
+
+            ParsedEvent(
+                statsbombEventId = event.getString("id"),
+                type = typeName,
+                team = event.getJSONObject("team").getString("name"),
+                playerName = event.getJSONObject("player").getString("name"),
+                minute = event.getInt("minute"),
+                second = event.getInt("second"),
+                x = location.getDouble(0).toFloat(),
+                y = location.getDouble(1).toFloat(),
+                endX = endLocation?.getDouble(0)?.toFloat(),
+                endY = endLocation?.getDouble(1)?.toFloat(),
+                outcome = outcome,
+                recipientName = subObj?.optJSONObject("recipient")?.optString("name")
+                    ?.takeIf { it.isNotBlank() },
+                possessionTeam = event.getJSONObject("possession_team").getString("name"),
+                isShotAssist = subObj?.optBoolean("shot_assist", false) ?: false,
+                isGoalAssist = subObj?.optBoolean("goal_assist", false) ?: false
+            )
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /** Parses a standalone StatsBomb lineups/{match_id}.json file: the full squad per team. */

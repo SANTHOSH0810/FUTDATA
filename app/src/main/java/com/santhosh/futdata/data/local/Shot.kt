@@ -16,5 +16,6 @@ data class Shot(
     val shotType: String,
     val isGoal: Boolean,
     val statsbombXg: Float?,
-    val myXg: Float?
+    val myXg: Float?,
+    val keyPassId: String? = null
 )

@@ -13,6 +13,10 @@ interface MatchDao {
     @Query("SELECT * FROM matches ORDER BY importedAt DESC")
     fun getAllMatches(): Flow<List<Match>>
 
+    /** Fallback match for re-imports of files that predate the events table (no events to match on yet). */
+    @Query("SELECT id FROM matches WHERE fileName = :fileName LIMIT 1")
+    suspend fun findIdByFileName(fileName: String): Long?
+
     @Query("DELETE FROM matches WHERE id = :matchId")
     suspend fun deleteMatchById(matchId: Long)
 }

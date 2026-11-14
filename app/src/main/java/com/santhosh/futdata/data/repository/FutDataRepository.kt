@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.santhosh.futdata.data.importer.ParsedPlayer
 import com.santhosh.futdata.data.importer.StatsBombParser
 import com.santhosh.futdata.data.local.AppDatabase
+import com.santhosh.futdata.data.local.Event
 import com.santhosh.futdata.data.local.ImportLog
 import com.santhosh.futdata.data.local.Match
 import com.santhosh.futdata.data.local.Player
@@ -30,6 +31,7 @@ class FutDataRepository(context: Context) {
     private val shotDao = database.shotDao()
     private val importLogDao = database.importLogDao()
     private val playerDao = database.playerDao()
+    private val eventDao = database.eventDao()
     private val xgModel = XgModel.load(context.applicationContext)
 
     fun matches(): Flow<List<Match>> = matchDao.getAllMatches()
@@ -100,10 +102,11 @@ class FutDataRepository(context: Context) {
         shotDao.deleteShotById(shotId)
     }
 
-    /** Removes a match along with its shots and players. Used for manually logged matches only. */
+    /** Removes a match along with its shots, players and events. */
     suspend fun deleteMatch(matchId: Long) {
         shotDao.deleteShotsForMatch(matchId)
         playerDao.deletePlayersForMatch(matchId)
+        eventDao.deleteEventsForMatch(matchId)
         matchDao.deleteMatchById(matchId)
     }
 
@@ -118,6 +121,16 @@ class FutDataRepository(context: Context) {
                 ?: throw IllegalStateException("Could not open the selected file")
 
             val parsed = StatsBombParser.parse(jsonText, fileName)
+
+            // Re-importing the same StatsBomb match replaces it instead of duplicating it.
+            // Matched by overlapping event ids (file names can differ, e.g. "15946 (1).json");
+            // matches imported before the events table existed fall back to matching by file name.
+            val eventIds = parsed.events.map { it.statsbombEventId }
+            val existingMatchId = (if (eventIds.isNotEmpty()) eventDao.findMatchIdByAnyEventId(eventIds) else null)
+                ?: matchDao.findIdByFileName(fileName)
+            if (existingMatchId != null) {
+                deleteMatch(existingMatchId)
+            }
 
             val matchId = matchDao.insertMatch(
                 Match(
@@ -145,7 +158,8 @@ class FutDataRepository(context: Context) {
                         y = shot.y.toDouble(),
                         bodyPart = shot.bodyPart,
                         shotType = shot.shotType
-                    ).toFloat()
+                    ).toFloat(),
+                    keyPassId = shot.keyPassId
                 )
             }
             shotDao.insertShots(shots)
@@ -159,6 +173,28 @@ class FutDataRepository(context: Context) {
                 )
             }
             if (lineupPlayers.isNotEmpty()) playerDao.insertPlayers(lineupPlayers)
+
+            val events = parsed.events.map { event ->
+                Event(
+                    matchId = matchId,
+                    statsbombEventId = event.statsbombEventId,
+                    type = event.type,
+                    team = event.team,
+                    playerName = event.playerName,
+                    minute = event.minute,
+                    second = event.second,
+                    x = event.x,
+                    y = event.y,
+                    endX = event.endX,
+                    endY = event.endY,
+                    outcome = event.outcome,
+                    recipientName = event.recipientName,
+                    possessionTeam = event.possessionTeam,
+                    isShotAssist = event.isShotAssist,
+                    isGoalAssist = event.isGoalAssist
+                )
+            }
+            if (events.isNotEmpty()) eventDao.insertEvents(events)
 
             importLogDao.insertLog(
                 ImportLog(
