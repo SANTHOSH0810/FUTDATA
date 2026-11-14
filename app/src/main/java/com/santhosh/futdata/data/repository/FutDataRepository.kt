@@ -42,6 +42,8 @@ class FutDataRepository(context: Context) {
 
     fun eventsForMatch(matchId: Long): Flow<List<Event>> = eventDao.getEventsForMatch(matchId)
 
+    fun allEvents(): Flow<List<Event>> = eventDao.getAllEvents()
+
     fun allPlayers(): Flow<List<Player>> = playerDao.getAllPlayers()
 
     /** Creates an empty match for manual shot logging. fileName is a fixed placeholder; there is no source file. */

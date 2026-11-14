@@ -33,12 +33,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontStyle
@@ -46,12 +48,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PlayerUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
 import com.santhosh.futdata.ui.theme.MissGreyLight
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -100,6 +106,8 @@ fun PlayerDetailScreen(
         } else {
             val shots = allShots.filter { it.playerName == player.name }
             val xgPerShot = if (shots.isEmpty()) 0.0 else player.totalXg / shots.size
+            val keyPassArrows by remember(player.name) { viewModel.keyPassArrows(player.name) }
+                .collectAsState(initial = emptyList())
 
             LazyColumn(
                 modifier = Modifier
@@ -110,6 +118,7 @@ fun PlayerDetailScreen(
             ) {
                 item { PlayerHeaderCard(player) }
                 item { PlayerStatRow(player, xgPerShot) }
+                item { PlayerChanceCreationCard(player, keyPassArrows) }
                 item { PlayerShotMapCard(shots, matches) }
                 item { PlayerInsightCard(player) }
             }
@@ -166,6 +175,96 @@ private fun BigStat(label: String, value: String) {
         Text(text = value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LimeAccent)
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun PlayerChanceCreationCard(player: PlayerUiModel, arrows: List<KeyPassArrow>) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Chance creation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (player.isManualOnly) {
+                Text(
+                    text = "Not available for manually logged matches",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    BigStat(label = "Key passes", value = player.keyPasses.toString())
+                    BigStat(label = "Assists", value = player.assists.toString())
+                    BigStat(label = "xA", value = "%.2f".format(player.totalXa))
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                if (arrows.isEmpty()) {
+                    Text(
+                        text = "No key passes in these matches",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
+                    )
+                } else {
+                    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(PITCH_WIDTH / (PITCH_LENGTH - HALF_PITCH_START))
+                            .clipToBounds()
+                    ) {
+                        drawHalfPitchLines(lineColor)
+                        val scale = size.width / PITCH_WIDTH
+                        arrows.forEach { arrow ->
+                            // A key pass can start in the player's own half (off this half-pitch
+                            // map); draw it starting from the halfway line instead.
+                            val clampedStartX = arrow.startX.coerceAtLeast(HALF_PITCH_START)
+                            val start = Offset(arrow.startY * scale, (PITCH_LENGTH - clampedStartX) * scale)
+                            val end = Offset(arrow.endY * scale, (PITCH_LENGTH - arrow.endX) * scale)
+                            val color = if (arrow.ledToGoal) LimeAccent else MissGreyLight
+                            drawArrow(start, end, color)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        LegendDot(color = LimeAccent, label = "Led to goal")
+                        LegendDot(color = MissGreyLight, label = "No goal")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color) {
+    drawLine(color = color, start = start, end = end, strokeWidth = 2.dp.toPx())
+
+    val arrowLength = 8.dp.toPx()
+    val arrowAngle = Math.toRadians(25.0)
+    val angle = atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())
+    val leftWing = Offset(
+        x = end.x - (arrowLength * cos(angle - arrowAngle)).toFloat(),
+        y = end.y - (arrowLength * sin(angle - arrowAngle)).toFloat()
+    )
+    val rightWing = Offset(
+        x = end.x - (arrowLength * cos(angle + arrowAngle)).toFloat(),
+        y = end.y - (arrowLength * sin(angle + arrowAngle)).toFloat()
+    )
+    val arrowHead = Path().apply {
+        moveTo(end.x, end.y)
+        lineTo(leftWing.x, leftWing.y)
+        lineTo(rightWing.x, rightWing.y)
+        close()
+    }
+    drawPath(path = arrowHead, color = color)
 }
 
 @Composable

@@ -123,6 +123,7 @@ fun PlayerCard(
                 StatChip(label = "Shots", value = player.shots.toString())
                 StatChip(label = "Goals", value = player.goals.toString())
                 StatChip(label = "xG", value = "%.1f".format(player.totalXg))
+                StatChip(label = "xA", value = "%.1f".format(player.totalXa))
             }
         }
     }

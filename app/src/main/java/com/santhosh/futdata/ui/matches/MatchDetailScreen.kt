@@ -479,6 +479,8 @@ private fun StatComparisonCard(
     homeXg: Double,
     awayXg: Double
 ) {
+    val homeGoals = homeShots.count { it.isGoal }
+    val awayGoals = awayShots.count { it.isGoal }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
@@ -487,48 +489,36 @@ private fun StatComparisonCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Text(text = "Stat Comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(12.dp))
-            StatRow(label = "Shots", homeValue = homeShots.size.toString(), awayValue = awayShots.size.toString())
-            StatRow(
-                label = "Goals",
-                homeValue = homeShots.count { it.isGoal }.toString(),
-                awayValue = awayShots.count { it.isGoal }.toString()
+            TeamStatRowView(
+                TeamStatRow.SplitBar(
+                    label = "Shots",
+                    homeValue = homeShots.size.toString(),
+                    awayValue = awayShots.size.toString(),
+                    homeFraction = splitFraction(homeShots.size.toDouble(), awayShots.size.toDouble())
+                )
             )
-            StatRow(label = "xG", homeValue = "%.2f".format(homeXg), awayValue = "%.2f".format(awayXg))
+            TeamStatRowView(
+                TeamStatRow.SplitBar(
+                    label = "Goals",
+                    homeValue = homeGoals.toString(),
+                    awayValue = awayGoals.toString(),
+                    homeFraction = splitFraction(homeGoals.toDouble(), awayGoals.toDouble())
+                )
+            )
+            TeamStatRowView(
+                TeamStatRow.SplitBar(
+                    label = "xG",
+                    homeValue = "%.2f".format(homeXg),
+                    awayValue = "%.2f".format(awayXg),
+                    homeFraction = splitFraction(homeXg, awayXg)
+                )
+            )
         }
     }
 }
 
-@Composable
-private fun StatRow(label: String, homeValue: String, awayValue: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = homeValue,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = LimeAccent,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = awayValue,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = GoalGold,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
+private fun splitFraction(home: Double, away: Double): Float =
+    if (home + away <= 0.0) 0.5f else (home / (home + away)).toFloat()
 
 @Composable
 private fun TeamStatsCard(teamStats: TeamStatsUiModel?) {
@@ -558,7 +548,7 @@ private fun TeamStatsCard(teamStats: TeamStatsUiModel?) {
                 }
                 is TeamStatsUiModel.Available -> {
                     teamStats.rows.forEach { row ->
-                        SplitBarStatRow(row)
+                        TeamStatRowView(row)
                     }
                 }
             }
@@ -567,7 +557,7 @@ private fun TeamStatsCard(teamStats: TeamStatsUiModel?) {
 }
 
 @Composable
-private fun SplitBarStatRow(row: TeamStatRow) {
+private fun TeamStatRowView(row: TeamStatRow) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -598,16 +588,41 @@ private fun SplitBarStatRow(row: TeamStatRow) {
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        val homeFraction = row.homeFraction.coerceIn(0.05f, 0.95f)
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-        ) {
-            val homeWidth = size.width * homeFraction
-            drawRect(color = LimeAccent, size = Size(homeWidth, size.height))
-            drawRect(color = GoalGold, topLeft = Offset(homeWidth, 0f), size = Size(size.width - homeWidth, size.height))
+        when (row) {
+            is TeamStatRow.SplitBar -> {
+                val homeFraction = row.homeFraction.coerceIn(0.05f, 0.95f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                ) {
+                    val homeWidth = size.width * homeFraction
+                    drawRect(color = LimeAccent, size = Size(homeWidth, size.height))
+                    drawRect(color = GoalGold, topLeft = Offset(homeWidth, 0f), size = Size(size.width - homeWidth, size.height))
+                }
+            }
+            is TeamStatRow.DualBar -> {
+                val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
+                SingleFillBar(fraction = row.homeFraction, fillColor = LimeAccent, trackColor = trackColor)
+                Spacer(modifier = Modifier.height(3.dp))
+                SingleFillBar(fraction = row.awayFraction, fillColor = GoalGold, trackColor = trackColor)
+            }
         }
+    }
+}
+
+/** One full-width bar filled from 0 to `fraction` (each team's own share of 100%, independent of the other). */
+@Composable
+private fun SingleFillBar(fraction: Float, fillColor: Color, trackColor: Color) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+    ) {
+        drawRect(color = trackColor, size = size)
+        drawRect(color = fillColor, size = Size(size.width * clamped, size.height))
     }
 }

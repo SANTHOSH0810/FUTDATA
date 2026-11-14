@@ -13,6 +13,9 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE matchId = :matchId ORDER BY minute ASC, second ASC")
     fun getEventsForMatch(matchId: Long): Flow<List<Event>>
 
+    @Query("SELECT * FROM events")
+    fun getAllEvents(): Flow<List<Event>>
+
     @Query("DELETE FROM events WHERE matchId = :matchId")
     suspend fun deleteEventsForMatch(matchId: Long)
 

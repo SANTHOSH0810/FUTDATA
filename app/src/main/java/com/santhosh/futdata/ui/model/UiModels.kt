@@ -16,17 +16,46 @@ data class PlayerUiModel(
     val team: String,
     val shots: Int,
     val goals: Int,
-    val totalXg: Double
+    val totalXg: Double,
+    val keyPasses: Int = 0,
+    val assists: Int = 0,
+    val totalXa: Double = 0.0,
+    /** True iff every match this player appears in is manually logged (no StatsBomb event data). */
+    val isManualOnly: Boolean = false
 )
 
-/** One row of the Team stats card: a label plus each team's display value and share of the bar. */
-data class TeamStatRow(
-    val label: String,
-    val homeValue: String,
-    val awayValue: String,
-    /** Home team's share of this row's underlying metric, in [0, 1]; the rest is the away team's share. */
-    val homeFraction: Float
+/** One pass that created a shot: start/end pitch coordinates, and whether that shot was a goal. */
+data class KeyPassArrow(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val ledToGoal: Boolean
 )
+
+/** One row of a stat-comparison card: a label plus each team's display value and bar fill(s). */
+sealed interface TeamStatRow {
+    val label: String
+    val homeValue: String
+    val awayValue: String
+
+    /** A single bar split between the two teams: home's share, in [0, 1]; the rest is away's share. */
+    data class SplitBar(
+        override val label: String,
+        override val homeValue: String,
+        override val awayValue: String,
+        val homeFraction: Float
+    ) : TeamStatRow
+
+    /** Two independent bars, each filled to its own team's share of 100%, e.g. a percentage stat. */
+    data class DualBar(
+        override val label: String,
+        override val homeValue: String,
+        override val awayValue: String,
+        val homeFraction: Float,
+        val awayFraction: Float
+    ) : TeamStatRow
+}
 
 sealed interface TeamStatsUiModel {
     /** The match was logged manually, so there's no StatsBomb event data to compute stats from. */

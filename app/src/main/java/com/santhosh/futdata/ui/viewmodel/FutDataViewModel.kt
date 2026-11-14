@@ -11,6 +11,7 @@ import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.data.repository.FutDataRepository
 import com.santhosh.futdata.data.repository.ImportResult
 import com.santhosh.futdata.data.repository.LineupImportResult
+import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PlayerUiModel
 import com.santhosh.futdata.ui.model.TeamStatRow
@@ -49,8 +50,8 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val players: StateFlow<List<PlayerUiModel>> =
-        combine(repository.allPlayers(), repository.allShots()) { players, shots ->
-            players.toPlayerUiModels(shots)
+        combine(repository.allPlayers(), repository.allShots(), repository.allEvents(), matches) { players, shots, events, matchList ->
+            withContext(Dispatchers.Default) { players.toPlayerUiModels(shots, events, matchList) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val shots: StateFlow<List<Shot>> =
@@ -61,6 +62,12 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         combine(matches, repository.eventsForMatch(matchId)) { allMatches, events ->
             val match = allMatches.find { it.id == matchId } ?: return@combine null
             withContext(Dispatchers.Default) { computeTeamStats(match, events) }
+        }
+
+    /** A player's key-pass arrows (for the pitch map on Player detail), computed off the main thread. */
+    fun keyPassArrows(playerName: String): Flow<List<KeyPassArrow>> =
+        combine(repository.allShots(), repository.allEvents()) { allShots, allEvents ->
+            withContext(Dispatchers.Default) { computeKeyPassArrows(playerName, allShots, allEvents) }
         }
 
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
@@ -215,46 +222,84 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         val awayAccuracy = if (awayPassesAttempted <= 0) 0.0 else awayPassesCompleted * 100.0 / awayPassesAttempted
 
         val rows = listOf(
-            TeamStatRow(
+            TeamStatRow.SplitBar(
                 label = "Possession (pass share)",
                 homeValue = if (totalPasses <= 0) "—" else "%.0f%%".format(homePossessionPct),
                 awayValue = if (totalPasses <= 0) "—" else "%.0f%%".format(awayPossessionPct),
                 homeFraction = fraction(homePassesAttempted, awayPassesAttempted)
             ),
-            TeamStatRow(
+            TeamStatRow.SplitBar(
                 label = "Passes",
                 homeValue = "$homePassesCompleted/$homePassesAttempted",
                 awayValue = "$awayPassesCompleted/$awayPassesAttempted",
                 homeFraction = fraction(homePassesAttempted, awayPassesAttempted)
             ),
-            TeamStatRow(
+            TeamStatRow.DualBar(
                 label = "Pass accuracy %",
                 homeValue = if (homePassesAttempted <= 0) "—" else "%.0f%%".format(homeAccuracy),
                 awayValue = if (awayPassesAttempted <= 0) "—" else "%.0f%%".format(awayAccuracy),
-                homeFraction = fraction(homeAccuracy, awayAccuracy)
+                homeFraction = (homeAccuracy / 100.0).toFloat(),
+                awayFraction = (awayAccuracy / 100.0).toFloat()
             ),
-            TeamStatRow("Pressures", homePressures.toString(), awayPressures.toString(), fraction(homePressures, awayPressures)),
-            TeamStatRow("Interceptions", homeInterceptions.toString(), awayInterceptions.toString(), fraction(homeInterceptions, awayInterceptions)),
-            TeamStatRow("Ball recoveries", homeRecoveries.toString(), awayRecoveries.toString(), fraction(homeRecoveries, awayRecoveries)),
-            TeamStatRow("Clearances", homeClearances.toString(), awayClearances.toString(), fraction(homeClearances, awayClearances)),
-            TeamStatRow("Fouls committed", homeFouls.toString(), awayFouls.toString(), fraction(homeFouls, awayFouls))
+            TeamStatRow.SplitBar("Pressures", homePressures.toString(), awayPressures.toString(), fraction(homePressures, awayPressures)),
+            TeamStatRow.SplitBar("Interceptions", homeInterceptions.toString(), awayInterceptions.toString(), fraction(homeInterceptions, awayInterceptions)),
+            TeamStatRow.SplitBar("Ball recoveries", homeRecoveries.toString(), awayRecoveries.toString(), fraction(homeRecoveries, awayRecoveries)),
+            TeamStatRow.SplitBar("Clearances", homeClearances.toString(), awayClearances.toString(), fraction(homeClearances, awayClearances)),
+            TeamStatRow.SplitBar("Fouls committed", homeFouls.toString(), awayFouls.toString(), fraction(homeFouls, awayFouls))
         )
 
         return TeamStatsUiModel.Available(rows)
     }
 
-    private fun List<Player>.toPlayerUiModels(allShots: List<Shot>): List<PlayerUiModel> =
-        groupBy { it.playerName }
+    private fun List<Player>.toPlayerUiModels(
+        allShots: List<Shot>,
+        allEvents: List<Event>,
+        allMatches: List<MatchUiModel>
+    ): List<PlayerUiModel> {
+        val sourceByMatchId = allMatches.associate { it.id to it.source }
+        // Shots that resulted from a key pass, keyed by (matchId, the pass's StatsBomb event id).
+        val shotsByKeyPass = allShots.filter { it.keyPassId != null }
+            .groupBy { it.matchId to it.keyPassId }
+
+        return groupBy { it.playerName }
             .map { (name, squadRows) ->
                 val playerShots = allShots.filter { it.playerName == name }
+                val keyPassEvents = allEvents.filter {
+                    it.playerName == name && it.type == "Pass" && (it.isShotAssist || it.isGoalAssist)
+                }
+                val xa = keyPassEvents.sumOf { event ->
+                    shotsByKeyPass[event.matchId to event.statsbombEventId]
+                        ?.sumOf { (it.myXg ?: 0f).toDouble() } ?: 0.0
+                }
                 PlayerUiModel(
                     id = name.hashCode().toLong(),
                     name = name,
                     team = squadRows.first().team,
                     shots = playerShots.size,
                     goals = playerShots.count { it.isGoal },
-                    totalXg = playerShots.sumOf { (it.myXg ?: 0f).toDouble() }
+                    totalXg = playerShots.sumOf { (it.myXg ?: 0f).toDouble() },
+                    keyPasses = keyPassEvents.size,
+                    assists = keyPassEvents.count { it.isGoalAssist },
+                    totalXa = xa,
+                    isManualOnly = squadRows.all { sourceByMatchId[it.matchId] == "manual" }
                 )
             }
             .sortedByDescending { it.shots }
+    }
+
+    private fun computeKeyPassArrows(playerName: String, allShots: List<Shot>, allEvents: List<Event>): List<KeyPassArrow> {
+        val shotsByKeyPass = allShots.filter { it.keyPassId != null }
+            .groupBy { it.matchId to it.keyPassId }
+
+        return allEvents
+            .asSequence()
+            .filter { it.playerName == playerName && it.type == "Pass" && (it.isShotAssist || it.isGoalAssist) }
+            .mapNotNull { event ->
+                val endX = event.endX ?: return@mapNotNull null
+                val endY = event.endY ?: return@mapNotNull null
+                val ledToGoal = shotsByKeyPass[event.matchId to event.statsbombEventId]?.any { it.isGoal } ?: false
+                KeyPassArrow(startX = event.x, startY = event.y, endX = endX, endY = endY, ledToGoal = ledToGoal)
+            }
+            .toList()
+    }
 }
