@@ -645,10 +645,11 @@ private fun SingleFillBar(fraction: Float, fillColor: Color, trackColor: Color) 
 }
 
 private enum class PassNetworkSide { HOME, AWAY }
-private const val PASS_NODE_MIN_RADIUS_DP = 11f
-private const val PASS_NODE_MAX_EXTRA_RADIUS_DP = 10f
+private const val PASS_NODE_MIN_RADIUS_DP = 9f
+private const val PASS_NODE_MAX_EXTRA_RADIUS_DP = 5f
+private const val PASS_NODE_FILL_ALPHA = 0.85f
 private const val PASS_EDGE_MIN_WIDTH_DP = 1.5f
-private const val PASS_EDGE_MAX_EXTRA_WIDTH_DP = 4.5f
+private const val PASS_EDGE_MAX_EXTRA_WIDTH_DP = 2.5f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -794,7 +795,8 @@ private fun PassNetworkPitch(
             )
         }
 
-        screenNodes.forEach { screenNode ->
+        // Most-involved players (biggest circles) drawn last so their numbers stay on top of overlaps.
+        screenNodes.sortedBy { it.node.involvement }.forEach { screenNode ->
             val rank = screenNode.node.rank
             val isSelected = rank == selectedRank
             val isConnectedToSelection = selectedRank != null && team.edges.any {
@@ -804,7 +806,7 @@ private fun PassNetworkPitch(
             val radiusPx = screenNode.radiusPx.dp.toPx()
 
             drawCircle(
-                color = teamColor.copy(alpha = if (isDimmed) 0.3f else 1f),
+                color = teamColor.copy(alpha = if (isDimmed) 0.3f else PASS_NODE_FILL_ALPHA),
                 radius = radiusPx,
                 center = screenNode.center
             )
