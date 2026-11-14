@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.ui.model.MatchUiModel
+import com.santhosh.futdata.ui.model.TeamStatRow
+import com.santhosh.futdata.ui.model.TeamStatsUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
 import com.santhosh.futdata.ui.theme.MissGreyLight
@@ -131,6 +134,7 @@ fun MatchDetailScreen(
             val awayShots = allShots.filter { it.matchId == matchId && it.team == match.awayTeam }
             val homeXg = homeShots.sumOf { (it.myXg ?: 0f).toDouble() }
             val awayXg = awayShots.sumOf { (it.myXg ?: 0f).toDouble() }
+            val teamStats by remember(matchId) { viewModel.teamStats(matchId) }.collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -151,6 +155,7 @@ fun MatchDetailScreen(
                         awayXg = awayXg
                     )
                 }
+                item { TeamStatsCard(teamStats = teamStats) }
                 if (match.source == "manual") {
                     item {
                         Button(
@@ -522,5 +527,87 @@ private fun StatRow(label: String, homeValue: String, awayValue: String) {
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+private fun TeamStatsCard(teamStats: TeamStatsUiModel?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Team stats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            when (teamStats) {
+                null -> Unit
+                TeamStatsUiModel.ManualMatch -> {
+                    Text(
+                        text = "Not available for manually logged matches.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TeamStatsUiModel.NoEventData -> {
+                    Text(
+                        text = "Re-import this match to see team stats.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is TeamStatsUiModel.Available -> {
+                    teamStats.rows.forEach { row ->
+                        SplitBarStatRow(row)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitBarStatRow(row: TeamStatRow) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = row.homeValue,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = LimeAccent,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = row.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = row.awayValue,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = GoalGold,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        val homeFraction = row.homeFraction.coerceIn(0.05f, 0.95f)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+        ) {
+            val homeWidth = size.width * homeFraction
+            drawRect(color = LimeAccent, size = Size(homeWidth, size.height))
+            drawRect(color = GoalGold, topLeft = Offset(homeWidth, 0f), size = Size(size.width - homeWidth, size.height))
+        }
     }
 }
