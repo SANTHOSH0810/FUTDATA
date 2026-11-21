@@ -119,6 +119,8 @@ fun PlayerDetailScreen(
                 .collectAsState(initial = emptyList())
             val activityHeatmap by remember(player.name) { viewModel.activityHeatmap(player.name) }
                 .collectAsState(initial = null)
+            val luckSentence by remember(player.name) { viewModel.playerLuck(player.name) }
+                .collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -132,7 +134,7 @@ fun PlayerDetailScreen(
                 item { PlayerChanceCreationCard(player, keyPassArrows) }
                 item { PlayerActivityHeatmapCard(activityHeatmap) }
                 item { PlayerShotMapCard(shots, matches) }
-                item { PlayerInsightCard(player) }
+                item { PlayerInsightCard(player, luckSentence) }
             }
         }
     }
@@ -495,7 +497,7 @@ private fun LegendDot(color: Color, label: String) {
 }
 
 @Composable
-private fun PlayerInsightCard(player: PlayerUiModel) {
+private fun PlayerInsightCard(player: PlayerUiModel, luckSentence: String?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
@@ -508,13 +510,15 @@ private fun PlayerInsightCard(player: PlayerUiModel) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Small sample, don't over-read this.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontStyle = FontStyle.Italic
-            )
+            if (luckSentence != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = luckSentence,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = FontStyle.Italic
+                )
+            }
         }
     }
 }

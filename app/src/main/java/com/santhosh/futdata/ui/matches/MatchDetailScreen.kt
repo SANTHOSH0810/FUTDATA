@@ -154,6 +154,7 @@ fun MatchDetailScreen(
             val teamStats by remember(matchId) { viewModel.teamStats(matchId) }.collectAsState(initial = null)
             val passNetwork by remember(matchId) { viewModel.passNetwork(matchId) }.collectAsState(initial = null)
             val deservedResult by remember(matchId) { viewModel.deservedResult(matchId) }.collectAsState(initial = null)
+            val matchLuck by remember(matchId) { viewModel.matchLuck(matchId) }.collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -163,7 +164,7 @@ fun MatchDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item { MatchHeaderCard(match = match, homeXg = homeXg, awayXg = awayXg) }
-                item { DeservedResultCard(deservedResult = deservedResult) }
+                item { DeservedResultCard(deservedResult = deservedResult, teamLuck = matchLuck) }
                 item { ShotMapCard(match = match, homeShots = homeShots, awayShots = awayShots) }
                 item { XgTimelineCard(match = match, homeShots = homeShots, awayShots = awayShots) }
                 item {
@@ -278,7 +279,7 @@ private fun MatchHeaderCard(match: MatchUiModel, homeXg: Double, awayXg: Double)
 }
 
 @Composable
-private fun DeservedResultCard(deservedResult: DeservedResultUiModel?) {
+private fun DeservedResultCard(deservedResult: DeservedResultUiModel?, teamLuck: List<Pair<String, String>>?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
@@ -300,6 +301,14 @@ private fun DeservedResultCard(deservedResult: DeservedResultUiModel?) {
                     DeservedResultBar(deservedResult)
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(text = deservedResult.sentence, style = MaterialTheme.typography.bodyMedium)
+                    teamLuck?.forEach { (team, sentence) ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "$team: $sentence",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

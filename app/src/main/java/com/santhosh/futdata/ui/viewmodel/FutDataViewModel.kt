@@ -99,6 +99,30 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.Default) { computeDeservedResult(match.homeTeam, match.awayTeam, shots) }
         }
 
+    /** Exact luck-vs-skill sentence for a player's shots, computed off the main thread. Null until the first emission. */
+    fun playerLuck(playerName: String): Flow<String?> =
+        repository.allShots().map { allShots ->
+            withContext(Dispatchers.Default) { luckSentence(allShots.filter { it.playerName == playerName }) }
+        }
+
+    /** Exact luck-vs-skill sentence per team (home first, then away), computed off the main thread. */
+    fun matchLuck(matchId: Long): Flow<List<Pair<String, String>>?> =
+        combine(matches, repository.shotsForMatch(matchId)) { allMatches, shots ->
+            val match = allMatches.find { it.id == matchId } ?: return@combine null
+            withContext(Dispatchers.Default) {
+                listOf(match.homeTeam, match.awayTeam).map { team -> team to luckSentence(shots.filter { it.team == team }) }
+            }
+        }
+
+    /** Shots without myXg are excluded (as in the deserved-result card), along with their goals. */
+    private fun luckSentence(shots: List<Shot>): String {
+        val scored = shots.filter { it.myXg != null }
+        return GoalProbabilityCalculator.assess(
+            xgs = scored.map { it.myXg!!.toDouble() },
+            actualGoals = scored.count { it.isGoal }
+        ).sentence
+    }
+
     /** A player's activity heatmap across all their matches, computed off the main thread. */
     fun activityHeatmap(playerName: String): Flow<ActivityHeatmapUiModel?> =
         combine(repository.allShots(), repository.allEvents(), players) { allShots, allEvents, allPlayers ->
