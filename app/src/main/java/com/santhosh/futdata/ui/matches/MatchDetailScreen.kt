@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santhosh.futdata.data.local.Shot
+import com.santhosh.futdata.ui.model.DeservedResultUiModel
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PassNetworkEdge
 import com.santhosh.futdata.ui.model.PassNetworkNode
@@ -78,6 +79,7 @@ import com.santhosh.futdata.ui.model.TeamStatRow
 import com.santhosh.futdata.ui.model.TeamStatsUiModel
 import com.santhosh.futdata.ui.theme.GoalGold
 import com.santhosh.futdata.ui.theme.LimeAccent
+import com.santhosh.futdata.ui.theme.MissGrey
 import com.santhosh.futdata.ui.theme.MissGreyLight
 import com.santhosh.futdata.ui.viewmodel.FutDataViewModel
 import kotlin.math.max
@@ -151,6 +153,7 @@ fun MatchDetailScreen(
             val awayXg = awayShots.sumOf { (it.myXg ?: 0f).toDouble() }
             val teamStats by remember(matchId) { viewModel.teamStats(matchId) }.collectAsState(initial = null)
             val passNetwork by remember(matchId) { viewModel.passNetwork(matchId) }.collectAsState(initial = null)
+            val deservedResult by remember(matchId) { viewModel.deservedResult(matchId) }.collectAsState(initial = null)
 
             LazyColumn(
                 modifier = Modifier
@@ -160,6 +163,7 @@ fun MatchDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item { MatchHeaderCard(match = match, homeXg = homeXg, awayXg = awayXg) }
+                item { DeservedResultCard(deservedResult = deservedResult) }
                 item { ShotMapCard(match = match, homeShots = homeShots, awayShots = awayShots) }
                 item { XgTimelineCard(match = match, homeShots = homeShots, awayShots = awayShots) }
                 item {
@@ -270,6 +274,73 @@ private fun MatchHeaderCard(match: MatchUiModel, homeXg: Double, awayXg: Double)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DeservedResultCard(deservedResult: DeservedResultUiModel?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Deserved result", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            when (deservedResult) {
+                null -> Unit
+                DeservedResultUiModel.NoShots -> {
+                    Text(
+                        text = "No shots recorded for this match yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is DeservedResultUiModel.Available -> {
+                    DeservedResultBar(deservedResult)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(text = deservedResult.sentence, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeservedResultBar(result: DeservedResultUiModel.Available) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .clip(RoundedCornerShape(5.dp))
+    ) {
+        val homeWidth = size.width * (result.homeWinPct / 100.0).toFloat()
+        val drawWidth = size.width * (result.drawPct / 100.0).toFloat()
+        drawRect(color = LimeAccent, size = Size(homeWidth, size.height))
+        drawRect(color = MissGrey, topLeft = Offset(homeWidth, 0f), size = Size(drawWidth, size.height))
+        drawRect(
+            color = GoalGold,
+            topLeft = Offset(homeWidth + drawWidth, 0f),
+            size = Size(size.width - homeWidth - drawWidth, size.height)
+        )
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(
+            text = "${"%.0f".format(result.homeWinPct)}% ${result.homeTeam}",
+            style = MaterialTheme.typography.bodySmall,
+            color = LimeAccent
+        )
+        Text(
+            text = "${"%.0f".format(result.drawPct)}% draw",
+            style = MaterialTheme.typography.bodySmall,
+            color = MissGrey
+        )
+        Text(
+            text = "${"%.0f".format(result.awayWinPct)}% ${result.awayTeam}",
+            style = MaterialTheme.typography.bodySmall,
+            color = GoalGold
+        )
     }
 }
 

@@ -105,3 +105,18 @@ sealed interface ActivityHeatmapUiModel {
         val summary: String
     ) : ActivityHeatmapUiModel
 }
+
+sealed interface DeservedResultUiModel {
+    data object NoShots : DeservedResultUiModel
+
+    data class Available(
+        val homeTeam: String,
+        val awayTeam: String,
+        val homeWinPct: Double,
+        val drawPct: Double,
+        val awayWinPct: Double,
+        val homeExpectedPoints: Double,
+        val awayExpectedPoints: Double,
+        val sentence: String
+    ) : DeservedResultUiModel
+}

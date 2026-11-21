@@ -12,6 +12,7 @@ import com.santhosh.futdata.data.repository.FutDataRepository
 import com.santhosh.futdata.data.repository.ImportResult
 import com.santhosh.futdata.data.repository.LineupImportResult
 import com.santhosh.futdata.ui.model.ActivityHeatmapUiModel
+import com.santhosh.futdata.ui.model.DeservedResultUiModel
 import com.santhosh.futdata.ui.model.KeyPassArrow
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PassNetworkEdge
@@ -89,6 +90,13 @@ class FutDataViewModel(application: Application) : AndroidViewModel(application)
         combine(matches, repository.eventsForMatch(matchId)) { allMatches, events ->
             val match = allMatches.find { it.id == matchId } ?: return@combine null
             withContext(Dispatchers.Default) { computePassNetwork(match, events) }
+        }
+
+    /** Deserved-result simulation for one match, computed off the main thread. Null only until the first emission arrives. */
+    fun deservedResult(matchId: Long): Flow<DeservedResultUiModel?> =
+        combine(matches, repository.shotsForMatch(matchId)) { allMatches, shots ->
+            val match = allMatches.find { it.id == matchId } ?: return@combine null
+            withContext(Dispatchers.Default) { computeDeservedResult(match.homeTeam, match.awayTeam, shots) }
         }
 
     /** A player's activity heatmap across all their matches, computed off the main thread. */
