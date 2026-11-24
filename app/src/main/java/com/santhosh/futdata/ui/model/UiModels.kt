@@ -106,6 +106,12 @@ sealed interface ActivityHeatmapUiModel {
     ) : ActivityHeatmapUiModel
 }
 
+sealed interface MatchSummaryUiModel {
+    data object NoShots : MatchSummaryUiModel
+
+    data class Available(val sentences: List<String>) : MatchSummaryUiModel
+}
+
 sealed interface DeservedResultUiModel {
     data object NoShots : DeservedResultUiModel
 

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santhosh.futdata.data.local.Shot
 import com.santhosh.futdata.ui.model.DeservedResultUiModel
+import com.santhosh.futdata.ui.model.MatchSummaryUiModel
 import com.santhosh.futdata.ui.model.MatchUiModel
 import com.santhosh.futdata.ui.model.PassNetworkEdge
 import com.santhosh.futdata.ui.model.PassNetworkNode
@@ -153,6 +154,7 @@ fun MatchDetailScreen(
             val awayXg = awayShots.sumOf { (it.myXg ?: 0f).toDouble() }
             val teamStats by remember(matchId) { viewModel.teamStats(matchId) }.collectAsState(initial = null)
             val passNetwork by remember(matchId) { viewModel.passNetwork(matchId) }.collectAsState(initial = null)
+            val matchSummary by remember(matchId) { viewModel.matchSummary(matchId) }.collectAsState(initial = null)
             val deservedResult by remember(matchId) { viewModel.deservedResult(matchId) }.collectAsState(initial = null)
             val matchLuck by remember(matchId) { viewModel.matchLuck(matchId) }.collectAsState(initial = null)
 
@@ -164,6 +166,7 @@ fun MatchDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item { MatchHeaderCard(match = match, homeXg = homeXg, awayXg = awayXg) }
+                item { MatchSummaryCard(summary = matchSummary) }
                 item { DeservedResultCard(deservedResult = deservedResult, teamLuck = matchLuck) }
                 item { ShotMapCard(match = match, homeShots = homeShots, awayShots = awayShots) }
                 item { XgTimelineCard(match = match, homeShots = homeShots, awayShots = awayShots) }
@@ -273,6 +276,36 @@ private fun MatchHeaderCard(match: MatchUiModel, homeXg: Double, awayXg: Double)
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchSummaryCard(summary: MatchSummaryUiModel?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Match summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            when (summary) {
+                null -> Unit
+                MatchSummaryUiModel.NoShots -> {
+                    Text(
+                        text = "No shots recorded for this match yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is MatchSummaryUiModel.Available -> {
+                    summary.sentences.forEachIndexed { index, sentence ->
+                        if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = "•  $sentence", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }
