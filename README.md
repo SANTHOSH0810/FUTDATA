@@ -58,6 +58,8 @@ events JSON file, or tap **Log a Match** to enter a match manually.
 ```
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+A sample match to try the app is in sample_data/.
+
 ## Running tests
 
 ```
