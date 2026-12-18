@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +60,6 @@ fun ModelScreen(modifier: Modifier = Modifier) {
     val (distance, angle) = xgModel.distanceAndAngle(shotX.toDouble(), shotY.toDouble())
 
     val isLandscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val landscapeToolHeight = (LocalConfiguration.current.screenHeightDp * 0.65f).dp
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -72,12 +70,12 @@ fun ModelScreen(modifier: Modifier = Modifier) {
 
         item {
             if (isLandscape) {
-                Row(modifier = Modifier.fillMaxWidth().height(landscapeToolHeight)) {
+                Row(modifier = Modifier.fillMaxWidth()) {
                     ShotLocationPicker(
                         x = shotX,
                         y = shotY,
                         onTap = { x, y -> shotX = x; shotY = y },
-                        modifier = Modifier.weight(1f).fillMaxHeight()
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(
